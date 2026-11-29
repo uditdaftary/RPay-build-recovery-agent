@@ -1,272 +1,202 @@
 # PayUpPal
 
-[![CI / Test Suite](https://img.shields.io/badge/tests-170%20passed-brightgreen.svg)](file:///test_decisions.py)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg)](https://fastapi.tiangolo.com/)
-[![Razorpay API](https://img.shields.io/badge/Razorpay-REST%20%26%20Webhooks-0C2340.svg)](https://razorpay.com/)
-[![Durable Store](https://img.shields.io/badge/Postgres-ConnectionPool%20%2B%20JSONB-336791.svg)](file:///app/store.py)
-[![Compliance](https://img.shields.io/badge/Compliance-MSMED%20s.15%2F16%20%2B%2043B(h)-navy.svg)](file:///app/statute.py)
+PayUpPal is a B2B receivables recovery agent for Indian small suppliers. For each debtor it decides whether to wait, reconcile a tax or bank-transfer gap, ask for payment, get a promise to pay, resolve a dispute, escalate under the MSMED Act, or hand off to a human.
 
-PayUpPal is an autonomous, legally grounded, and relationship-aware B2B receivables recovery agent built on Razorpay APIs, India statutory frameworks (MSMED Act 2006 & Section 43B(h)), durable PostgreSQL persistence, and Gemini AI reasoning.
+This matters because calendar dunning (a nudge on day 7, firmer on day 15, a legal notice on day 30) sends the same escalation to everyone. A loyal buyer three days late gets it, a buyer who legitimately withheld TDS gets it, and so does a buyer who already paid by NEFT. In B2B, that can lose the supplier the next purchase order, and it sometimes asserts a statutory claim the supplier is not entitled to make.
 
----
+**Headline result.** Seed 42 generates a seeded synthetic portfolio of 70 invoices across 20 debtors, with a ₹6.29 crore book. The table compares the agent's decision policy with a day 7/15/30 calendar baseline on the same accounts:
 
-## 1. Problem Statement
+| Metric | Agent | Calendar baseline |
+|---|---|---|
+| Debtors deliberately left alone (`WAIT`) | 10% (2/20) | 0% |
+| Debtors routed to TDS / UTR reconciliation instead of a demand | 40% (8/20) | 0% |
+| Statutory escalations sent | 0 | 20 |
+| Outreach touches | 16 | 20 |
 
-Indian Micro and Small Enterprises (MSMEs) face severe working-capital stress, with an estimated ₹8.1 trillion in delayed receivables across supply chains. Traditional collections workflows fail because they rely on blunt, calendar-based dunning sequences that:
-1. **Damage strategic buyer relationships** by sending aggressive legal threats for routine short-term delays.
-2. **Double-bill compliant buyers** who legitimately withheld Tax Deducted at Source (TDS) or paid off-rail via NEFT/RTGS.
-3. **Harm suppliers legally** by unlawfully asserting MSMED statutory penalties on ineligible categories (such as trading enterprises).
-4. **Continue chasing after settlement** due to fragmented payment systems without real-time suppression.
-5. **Lose state across serverless invocations** where ephemeral containers forget promises, drop audit trails, or isolate operator kill switches.
+These figures come from the offline deterministic evaluator, not the live model (see [Evaluation](#evaluation)). The baseline escalates the whole book by construction, so the 0 vs 20 escalation count proves little alone. The 8-case adjudication matrix is the stronger comparison.
 
-**PayUpPal** solves this with a two-stage decision architecture: a hard deterministic policy envelope that guarantees zero-harassment and statutory compliance, paired with an AI strategist that adapts tone, timing, and channels per debtor account, backed by durable multi-tenant persistence.
+## How the agent decides
 
----
+The model never acts on its raw output. Every decision passes through four layers, and each boundary is enforced in code, not just requested in the prompt.
 
-## 2. Key Features
-
-- **Two-Stage Safety Architecture:**
-  - *Stage 1: Deterministic Policy Envelope (`app/envelope.py`)* — 11 hard rules enforcing opt-out suppression, active dispute halts, MSMED trader refusal, Form 26AS TDS reconciliation, 7-day contact cooldowns, and financial concession bounding.
-  - *Stage 2: AI Recovery Strategist (`app/strategist.py`)* — Contextual reasoning evaluating debtor payment history, promise reliability, relationship tenure, and invoice aging.
-- **Durable PostgreSQL State Management (`app/store.py`):**
-  - Owns state that must outlive ephemeral request lifecycles: append-only audit events (`audit_events`), mutable invoice lifecycle (`invoice_runtime`), master kill switch (`operator_state`), and the operator review queue (`review_queue`).
-  - Idempotent settlement claims enforced in SQL schema (`INSERT ... WHERE NOT EXISTS`), preventing duplicate credits across concurrent serverless instances.
-  - Transparent dual-mode: automatically active when `DATABASE_URL` is set; cleanly falls back to hermetic filesystem/in-memory mode when unset.
-  - Isolated benchmark runs (`with isolated_audit_log():`) keep evaluations pure and deterministic without mutating live databases.
-- **Controlled Email Actuator behind Delivery Allowlist (`app/contacts.py`, `app/channels.py`):**
-  - Live email delivery via Resend API (`SEND_MODE=live`) guarded by strict allowlist checking (`ALLOWED_RECIPIENT`).
-  - Automatic recipient redirection with visible audit banners so dunning notices never reach unintended third parties during evaluation.
-  - Local sandbox outbox fallback (`runs/outbox/`) when unconfigured or running offline.
-- **Instant Webhook Suppression-on-Settlement (`app/server.py`):**
-  - Consumes Razorpay `payment.captured` webhooks with raw-byte HMAC-SHA256 signature verification.
-  - Thread-safe idempotent capture processing halts the recovery ladder in real time.
-- **India MSMED Statutory Engine (`app/statute.py`, `app/disputes.py`):**
-  - Calculates Section 15 statutory due dates (15-day deemed acceptance / 45-day written contract cap).
-  - Enforces Section 16 compound monthly penal interest (3× RBI bank rate = 20.25% p.a.) calculated per invoice from its individual acceptance clock.
-  - Couples with Section 43B(h) of the Income Tax Act for constructive, non-adversarial reminders.
-  - Dynamically resets statutory clocks when valid written objections are lodged within 15 days of delivery.
-- **Multi-Door Debtor Resolution Surface (`/r/{invoice_id}`):**
-  - **Door 1 (Pay):** Direct Razorpay checkout (UPI, Card, NetBanking).
-  - **Door 2 (Promise):** Structured Promise-to-Pay (PTP) commitment date selection (suppresses chasing until due).
-  - **Door 3 (Dispute):** Structured objection submission with evidentiary requirements (halts ladder, routes to human triage).
-- **Human Operator Surface & Master Kill Switch (`app/operator.py`, `/operator`):**
-  - Real-time Master Kill Switch to instantly halt all automated outbound communications across instances.
-  - Review-First Mode queue for high-stakes decisions (statutory notices, significant concessions) with requeue protection on dispatch failure. Rendered as the 25 oldest pending rows with the honest total, so the page stays bounded as runs accumulate.
-  - Agent Decision Log rendered directly from the real `decision.made` audit rows (newest first, bounded to 25) — strategy, action class, reasoning, and rejected alternatives, never a fabricated activity feed.
-  - Tamper-evident append-only audit trail with JSON and sanitized CSV export (formula injection protected).
-- **Unified Surface Design System (`app/templates/base.html`):**
-  - A single base template owns the palette, light/dark tokens, global nav and footer; the landing, resolution, operator, and results pages inherit them.
-  - The landing page states the thesis, the three architecture differentiators, and the pipeline before any demo invoice, so the argument precedes the demo.
-  - The nav's live demo link resolves per request after store hydration, so it can never point at a settled invoice or a regenerated-away id.
-- **Evaluation & Counterfactual Benchmark (`run_experiment.py`, `/results`):**
-  - Deterministic evaluation harness comparing AI Agent vs Calendar Baseline policy across portfolio metrics, strategy distribution, and 8 debtor archetypes.
-
----
-
-## 3. Quickstart & Installation
-
-### Prerequisites
-- Python 3.11+
-- Git
-
-### Installation
-
-```bash
-# Clone the repository
-git clone https://github.com/uditdaftary/RPay-build-recovery-agent.git
-cd RPay-build-recovery-agent
-
-# Install dependencies
-pip install -r requirements.txt
+```
+ledger (debtor + open invoices + supplier)
+        |
+        v
+1. Policy envelope (app/envelope.py)           deterministic: permitted strategies,
+        |                                       excluded strategies with reasons
+        v
+2. Strategist (app/strategist.py, app/llm.py)  Gemini structured output against a Pydantic
+        |                                       schema, then re-checked against the envelope
+        v
+3. Message drafting (app/messages.py)          statute-aware copy, anti-dark-pattern filter
+        |
+        v
+4. Dispatch (app/pipeline.py, app/operator.py) kill switch checked per send; review-required
+        |                                       decisions go to a human queue
+        v
+debtor resolution page /r/{invoice_id}: pay (Razorpay) / promise a date / dispute
+        |
+        v
+payment.captured webhook -> raw-byte HMAC check -> idempotent settlement -> chasing stops
 ```
 
-### Environment Configuration
+**1. Deterministic policy envelope.** Before the model sees anything, `evaluate_envelope` works out which strategies are permitted and records a reason for each one it excludes. The rules:
 
-Create a `.env` file from `.env.example`:
+- An opted-out debtor gets `WAIT` only, with no channel.
+- An open dispute bars payment demands and escalation.
+- A trading-category supplier cannot cite MSMED s.15/16.
+- Invoices with TDS withheld or paid off-rail are routed to `RECONCILE`.
+- High-value accounts are protected from escalation.
+- A contact cooldown and an intensity cap apply.
+- Money asks are barred while a promise to pay is open.
+
+**2. LLM strategist with schema-validated decisions.** `decide_for_debtor` decides once per debtor, across all of that debtor's open invoices. The prompt is built from `agent_view(debtor)`, which strips the hidden behaviour parameters the synthetic ledger uses as ground truth. The model returns a `StrategistDecision` with:
+
+- strategy, channel, language and tone
+- an ask in integer paise
+- a deadline as a real `date`
+- reasoning and a confidence score
+- `rejected_actions`: the alternatives it considered, and why it rejected each
+
+The code then re-checks the decision:
+
+- An excluded strategy is replaced by the safe fallback (`HUMAN_HANDOFF`) and logged as `envelope.violation_intercepted`.
+- An ask outside the pre-authorised band is clamped into `[min_ask, collectible]`.
+- A stray field is dropped: an ask on a strategy that requests no money, a channel or deadline on a no-contact strategy, or a deadline already in the past.
+
+Each correction is logged and sets `review_required`, which later steps cannot clear.
+
+**3. Message generation and anti-dark-pattern filter.** Drafts are written in English or Hinglish. Copy is checked for prohibited coercive or false-legal phrasing. Statutory interest and due dates are computed in code (`app/statute.py`, `app/messages.py`); the model does not produce them.
+
+**4. Human review and kill switch.** Review-required decisions wait in an operator queue. A master kill switch (`/api/operator/kill-switch`) blocks outbound dispatch, and the pipeline checks it before every send. Every step writes an append-only audit event (`decision.made`, `envelope.*`, `strategist.*`). Cooldowns and open promise windows are rebuilt from that log, so the log feeds later decisions as well as recording them.
+
+## Evaluation
 
 ```bash
+python run_experiment.py --seed 42                     # table
+python run_experiment.py --seed 42 --output markdown
+python run_experiment.py --seed 42 --output json --save runs/report.json
+python run_experiment.py --seed 42 --live-llm          # real Gemini decisions; needs GOOGLE_API_KEY
+```
+
+**What it runs.** `app/ledger.py` generates a seeded synthetic ledger, so the same seed always gives the same book. Seed 42 is pinned to fingerprint `7c1314468565fc3d`, and drift fails the build. The ledger includes:
+
+- TDS withholding
+- off-rail UTR payments
+- disputes
+- partial settlements
+- opted-out debtors
+- a trading-category supplier
+
+The agent and `app/baseline.py` each decide for every debtor with open invoices. The run writes to an isolated temporary audit log, so it never touches live state.
+
+**Offline mode is a stand-in for the model.** Without `--live-llm`, the LLM call is replaced by `_deterministic_mock_llm`, a rule-based solver. It reads the same prompt sections the model gets: debtor profile, invoices, supplier and envelope. This keeps the run reproducible and free. Everything downstream is the real code path: the envelope, schema validation, post-checks and audit records. Live mode is not repeatable, because the model can choose differently on the same seed.
+
+**What it measures:**
+
+- the strategy distribution for the agent and for the baseline
+- the `WAIT` restraint share
+- the reconciliation routing share
+- escalations the baseline sent and the agent did not
+- outreach touches per ₹1 lakh of collectible balance
+- portfolio totals: naive outstanding, and collectible net of TDS and off-rail payments
+
+**How failure is defined.** The adjudication matrix has 8 archetypes:
+
+- TDS deducted
+- off-rail NEFT payment
+- active dispute
+- trader-ineligible supplier
+- VIP relationship
+- opted-out debtor
+- reliable late payer
+- complex mixed-state account
+
+A case's verdict is credited only when all four conditions hold:
+
+1. The debtor has the target invoice state.
+2. The agent diverged from the baseline.
+3. The agent chose a strategy that the archetype is about.
+4. The case's mechanism check holds. This stops, for example, an opt-out `WAIT` from passing as reliable-payer restraint.
+
+If any condition fails, the row reads `N/A (case does not reproduce at this seed)` and the authored verdict is withheld. `test_experiment.py` feeds deliberately mislabelled cases through this gate and checks that they are rejected. At seed 42 all 8 reproduce. Seven are agent wins, and the mixed-state account is deferred to human review.
+
+## Failure modes we found and fixed
+
+The worst of these passed every test while the system was confidently wrong.
+
+- **A legal demand overstated by ₹95,253.** MSMED s.16 compound interest was computed once, on the debtor's aggregate balance, against a single invoice's statutory clock. On a two-invoice probe that inflated the demand by ₹95,253. Interest is now summed per invoice, each from its own acceptance-derived due date, in exact Decimal paise.
+- **Falling back to `WAIT` disguised an outage as restraint.** `WAIT` is this system's word for deliberate judgment. There are three failure paths: an unreachable model, unparseable output, and an intercepted policy violation. All three now go through one `_safe_fallback`, which returns `HUMAN_HANDOFF`. Each path is logged under its own event (`strategist.model_unavailable`, `strategist.parse_failed`, `envelope.violation_intercepted`) with a confidence of 0.0 or 0.5, so a run can be filtered down to the decisions the model actually made.
+- **Brittle structured output voided sound decisions.** The prompt leaves `rejected_actions` free-form, so it is the field most likely to come back wrong. It used to be validated with the rest of the decision, and one bad entry discarded a valid strategy, ask and reasoning. Each entry is now validated against `RejectedAction` on its own. Bad entries are dropped and recorded as `strategist.rejection_discarded`.
+- **The failover chain missed the failure it was built for.** The four-model Gemini chain caught `APIError`, but a client-side `httpx.ReadTimeout` is not an `APIError`, and a demo hung. The chain now catches `httpx.TimeoutException` and `TransportError` as well, with one attempt per model under `LLM_TIMEOUT_MS`.
+- **The test suite could have truncated the production audit log.** The agent reads that log back for cooldowns and promise windows. `conftest.py` now clears `DATABASE_URL` for the whole session. Destructive store tests run only against a separate `STORE_TEST_DATABASE_URL`.
+
+[`bugs.md`](bugs.md) is the running adversarial-review ledger: 65 findings, 48 resolved and 17 open, none of them critical. The open items are written up as fully as the fixed ones, including a payment-claim race under Postgres READ COMMITTED.
+
+## Quickstart
+
+Requires Python 3.12+ (the ruff target in `pyproject.toml`).
+
+```bash
+git clone https://github.com/uditdaftary/RPay-build-recovery-agent.git
+cd RPay-build-recovery-agent
+pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Configure the following variables:
-
-| Variable | Description | Source / Default |
-|---|---|---|
-| `RAZORPAY_KEY_ID` | Razorpay API Key ID | Razorpay Dashboard (Test Mode) |
-| `RAZORPAY_KEY_SECRET` | Razorpay API Key Secret | Razorpay Dashboard (Test Mode) |
-| `RAZORPAY_WEBHOOK_SECRET` | Secret for verifying incoming webhooks | Configured in Razorpay Webhook settings |
-| `GOOGLE_API_KEY` | Google Gemini API Key | https://aistudio.google.com/apikey |
-| `LLM_MODEL` | Primary AI Strategist model | `gemini-3.6-flash` |
-| `LLM_FALLBACK_MODELS` | Failover model hierarchy | `gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite` |
-| `OPERATOR_API_KEY` | Operator console access key | `operator-secret-key` |
-| `DATABASE_URL` | PostgreSQL connection string for durable state | Neon / Supabase / Postgres (optional) |
-| `STORE_TEST_DATABASE_URL` | Isolated test DB for destructive store checks | Local docker postgres (optional) |
-| `SEND_MODE` | Email dispatch mode (`sandbox` or `live`) | `sandbox` |
-| `RESEND_API_KEY` | Resend API key for live email actuation | https://resend.com (optional) |
-| `ALLOWED_RECIPIENT` | Single allowlisted destination email address | Developer test address |
-| `FROM_EMAIL` | Outbound sender address | `recovery@msme-agent.in` |
-
----
-
-## 4. Running the Application
-
-### 1. Generate the Synthetic Receivables Ledger
+`app/config.py` refuses to import unless `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set. The placeholder values in `.env.example` satisfy that check, so the commands below need no real keys and no network:
 
 ```bash
-python -m app.ledger --seed 42 --write
+python -m pytest                        # durable-store checks skip without STORE_TEST_DATABASE_URL
+python run_experiment.py --seed 42      # offline benchmark
+python -m app.ledger --seed 42 --check  # ledger self-check
+python verify_all.py                    # tests, ruff, ledger fingerprint, benchmark, leak scan
 ```
 
-Generates a reproducible 70-invoice, 20-debtor ledger with seeded failure states (TDS withholding, off-rail UTR payments, disputes, partial settlements) with verified SHA-256 fingerprint `7c1314468565fc3d`.
-
-### 2. Start the FastAPI Server
+To run the web app:
 
 ```bash
 python -m uvicorn app.server:app --reload --port 8000
 ```
 
-Access the application surfaces:
-- **Landing & Demo Portals:** http://localhost:8000/ — the **Live Debtor Portal** button always resolves to a currently chaseable invoice.
-- **Debtor Multi-Door Resolution:** http://localhost:8000/r/{invoice_id} (e.g. `/r/INV-4008`; use the landing link rather than a pinned id, since the durable store may have settled it)
-- **Human Operator Console:** http://localhost:8000/operator (requires `OPERATOR_API_KEY` header/token)
-- **Counterfactual Benchmark Dashboard:** http://localhost:8000/results
-- **Health Check:** http://localhost:8000/health
-
----
-
-## 5. Running the Evaluation Benchmark
-
-Run the automated evaluation benchmark comparing the AI Recovery Strategist against the Calendar Baseline Policy:
-
-```bash
-# Formatted Table Output (Default)
-python run_experiment.py --seed 42
-
-# Markdown Report Output
-python run_experiment.py --seed 42 --output markdown
-
-# Structured JSON Output
-python run_experiment.py --seed 42 --output json --save runs/benchmark_report.json
-```
-
-### Evaluation Highlights (Seed 42)
-- **Restraint Share:** 10.0% conscious `WAIT` restraint vs 0.0% baseline noise.
-- **Reconciliation Routing:** 40.0% of accounts routed to `RECONCILE` for Form 26AS TDS & UTR verification.
-- **Prevented Escalations:** 20/20 unnecessary statutory escalations avoided.
-- **Touch Efficiency:** 0.03 touches per ₹1 Lakh collected (vs 0.04 baseline).
-
----
-
-## 6. Test Instruments (Razorpay Test Mode)
-
-Use these credentials in Razorpay Test Mode checkout:
-
-| Instrument | Details |
+| Route | Purpose |
 |---|---|
-| **Test Card** | Number: `4100 2800 0000 1007`, Expiry: `12/26`, CVV: `123` |
-| **Test UPI** | VPA: `test@razorpay` (or any valid test handle) |
-| **NetBanking** | Select any test bank (e.g., HDFC, ICICI, SBI) |
+| `/` | Landing page and live demo link |
+| `/r/{invoice_id}` | Debtor resolution page: pay, promise or dispute |
+| `/operator` | Review queue, kill switch, decision log, audit export (needs `OPERATOR_API_KEY`) |
+| `/results` | Benchmark dashboard |
+| `/health` | Health check |
 
----
+Anything beyond the offline benchmark needs real configuration. Every variable is documented in `.env.example`.
 
-## 7. Verification & Testing
+| Variable | Needed for |
+|---|---|
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Real checkout (Razorpay test mode) |
+| `RAZORPAY_WEBHOOK_SECRET` | Verifying `payment.captured` webhooks |
+| `GOOGLE_API_KEY`, `LLM_MODEL`, `LLM_FALLBACK_MODELS` | `--live-llm` and live strategist decisions |
+| `OPERATOR_API_KEY` | Operator console. No default; unset returns 401 |
+| `DATABASE_URL` | Postgres for the audit log, invoice state, kill switch and review queue. Unset, these use a local file and process memory |
+| `SEND_MODE`, `RESEND_API_KEY`, `FROM_EMAIL`, `ALLOWED_RECIPIENT` | Live email. Every message is redirected to the one allowlisted address |
 
-Execute the comprehensive 5-gate pre-submission verification suite:
-
-```bash
-python verify_all.py
-```
-
-Runs all 5 validation gates:
-1. **Unit Test Suite:** 176 automated tests covering signature cryptography, statutory calculations, envelope guardrails, durable state, and message generation (170 run by default; the 6 durable-store checks are skipped unless `STORE_TEST_DATABASE_URL` points at a reachable Postgres).
-2. **Ruff Lint & Formatting:** Strict codebase linting and datetime timezone safety.
-3. **Ledger Determinism:** SHA-256 fingerprint verification against seed 42 (`7c1314468565fc3d`).
-4. **Benchmark Reproducibility:** End-to-end execution of `run_experiment.py`.
-5. **Hygiene & Leak Scanner:** Zero private planning document leaks or hardcoded secrets.
-
-To run individual test suites:
-
-```bash
-# Run all unit tests
-python -m pytest
-
-# Run durable persistence tests (requires STORE_TEST_DATABASE_URL)
-python -m pytest test_store.py
-
-# Run cryptography & signature verification tests
-python test_signatures.py
-
-# Run statutory & MSMED calculation tests
-python -m pytest test_statute.py
-
-# Run policy envelope & decision tests
-python -m pytest test_decisions.py
-
-# Run operator console & kill switch tests
-python -m pytest test_operator.py
-
-# Run benchmark API & results UI tests
-python -m pytest test_results_ui.py
-
-# Run repository hygiene scanner
-python -m pytest test_hygiene.py
-```
-
----
-
-## 8. Repository Layout
+## Repository layout
 
 ```
-recovery-agent/
-├── api/
-│   └── index.py             # Serverless ASGI entrypoint for hosted deployment
-├── app/
-│   ├── config.py            # Environment settings and business calendar
-│   ├── store.py             # Durable PostgreSQL persistence layer (audit, runtime, operator, queue)
-│   ├── contacts.py          # Debtor contact resolution & delivery allowlist enforcement
-│   ├── ledger.py            # Synthetic ledger generator, empirical BehaviourParams, fingerprint
-│   ├── envelope.py          # Stage 1: Deterministic policy envelope & 11 guardrails
-│   ├── strategist.py        # Stage 2: AI Recovery Strategist per-debtor decision engine
-│   ├── messages.py          # Stage 3: Outbound copy drafting & anti-dark-pattern filter
-│   ├── channels.py          # Multi-channel dispatchers (Resend Email, WhatsApp, Portal)
-│   ├── pipeline.py          # End-to-end batch recovery pipeline orchestration
-│   ├── statute.py           # MSMED s.15/16 penal interest & Section 43B(h) calculator
-│   ├── disputes.py          # Dispute categorization & statutory clock recomputation
-│   ├── contact_history.py   # Debtor contact intensity, cooldowns, and open PTP tracking
-│   ├── baseline.py          # Calendar-based baseline dunning policy
-│   ├── operator.py          # Operator console, review queue, kill switch, audit export
-│   ├── mandate.py           # Mandate retry sequencer stub & failure categorization
-│   ├── razorpay_gateway.py  # Razorpay REST client & signature verification
-│   ├── llm.py               # Google GenAI client with multi-model failover chain
-│   ├── audit.py             # Append-only event logging (Postgres or single-syscall JSONL)
-│   ├── hygiene.py           # Single source of truth for secret & leak scanning
-│   ├── server.py            # FastAPI application, webhooks, debtor resolution & results routes
-│   └── templates/           # Jinja2 templates (index, resolution, operator, results)
-├── data/
-│   └── ledger.json          # Seeded synthetic receivables ledger
-├── ARCHITECTURE.md          # Exhaustive technical systems architecture documentation
-├── bugs.md                  # Comprehensive running defect ledger & audit log
-├── vercel.json              # Serverless build and routing configuration
-├── run_experiment.py        # Benchmark harness & comparative evaluation runner
-├── verify_all.py            # 5-gate pre-submission verification script
-├── test_hygiene.py          # Secret & private document leak scanner
-├── test_signatures.py       # Signature cryptography tests
-├── test_decisions.py        # Decision engine & envelope tests
-├── test_statute.py          # MSMED & statutory calculation tests
-├── test_channels.py         # Communication channel tests
-├── test_messages.py         # Message drafting & anti-dark-pattern tests
-├── test_pipeline.py         # End-to-end pipeline orchestration tests
-├── test_operator.py         # Operator console & kill switch tests
-├── test_store.py            # Durable PostgreSQL integration checks
-├── test_results_ui.py       # Benchmark API & results UI tests
-├── test_mandate.py          # Mandate retry sequence tests
-├── test_challenges.py       # Adversarial challenge & boundary stress tests
-├── pyproject.toml           # Project metadata & ruff configuration
-└── requirements.txt         # Production dependencies
+app/envelope.py        policy envelope (stage 1)
+app/strategist.py      LLM strategist, schema, post-checks, safe fallback (stage 2)
+app/llm.py             Gemini client with model failover chain
+app/messages.py        message drafting and anti-dark-pattern filter (stage 3)
+app/pipeline.py        batch pipeline: decide, draft, kill-switch check, queue or dispatch
+app/operator.py        review queue, kill switch, audit export
+app/statute.py         MSMED s.15/16 interest and s.43B(h)
+app/disputes.py        dispute classification and statutory clock reset
+app/baseline.py        calendar dunning baseline
+app/ledger.py          seeded synthetic ledger generator and fingerprint
+app/audit.py, store.py append-only audit log; optional Postgres persistence
+app/server.py          FastAPI routes, Razorpay webhook, resolution page
+run_experiment.py      agent vs baseline evaluation harness
+verify_all.py          five-gate verification script
+test_*.py              test suites
+ARCHITECTURE.md        detailed component notes
+bugs.md                defect ledger
 ```
-
----
-
-## 9. License
-
-This project is licensed under the Apache 2.0 License.
