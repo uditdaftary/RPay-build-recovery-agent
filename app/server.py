@@ -30,7 +30,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
-from app import audit, config, contacts, razorpay_gateway, store
+from app import audit, config, contacts, razorpay_gateway, replay, store
 from app.config import PROJECT_ROOT, business_today
 from app.contact_history import MAX_PROMISE_WINDOWS_WITHOUT_SETTLEMENT
 from app.disputes import (
@@ -1059,7 +1059,12 @@ def get_results_data(
         return deepcopy(_RESULTS_CACHE[cache_key])
 
     with isolated_audit_log():
-        exp = run_experiment(seed=seed, as_of=as_of, live_llm=live_llm)
+        # A live run costs real model budget and is not repeatable — asked again on the same
+        # seed the model can escalate a different account — so a captured run for this seed
+        # is replayed rather than re-asked. Absent a capture, it runs for real.
+        exp = (replay.load(seed, as_of) if live_llm else None) or run_experiment(
+            seed=seed, as_of=as_of, live_llm=live_llm
+        )
 
         ledger = generate(seed=seed)
         if as_of:

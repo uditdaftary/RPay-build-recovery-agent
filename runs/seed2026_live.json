@@ -1,0 +1,860 @@
+{
+  "seed": 2026,
+  "as_of": "2026-08-26",
+  "is_live_llm": true,
+  "portfolio": {
+    "total_book_value_paise": 7704660000,
+    "total_naive_outstanding_paise": 6136841100,
+    "total_collectible_paise": 6127452500,
+    "total_debtors": 20,
+    "total_invoices": 70
+  },
+  "comparative_metrics": {
+    "agent_distribution": {
+      "REQUEST_PAYMENT": 7,
+      "RESOLVE_DISPUTE": 3,
+      "OBTAIN_PROMISE": 1,
+      "RECONCILE": 6,
+      "WAIT": 2,
+      "ESCALATE": 1
+    },
+    "baseline_distribution": {
+      "ESCALATE": 19,
+      "REQUEST_PAYMENT": 1
+    },
+    "total_evaluated_debtors": 20,
+    "agent_wait_restraint_count": 2,
+    "agent_wait_restraint_pct": 10.0,
+    "baseline_wait_restraint_count": 0,
+    "baseline_wait_restraint_pct": 0.0,
+    "reconcile_routing_count": 6,
+    "reconcile_routing_pct": 30.0,
+    "prevented_escalations_count": 18,
+    "agent_touches": 18,
+    "baseline_touches": 20,
+    "agent_touches_per_lakh": 0.03,
+    "baseline_touches_per_lakh": 0.03
+  },
+  "adjudication_matrix": [
+    {
+      "case_id": 1,
+      "case_name": "TDS Deducted (Form 26AS Reconciliation)",
+      "debtor_id": "DEB-004",
+      "debtor_name": "Kaveri Textiles Pvt Ltd",
+      "baseline_strategy": "ESCALATE",
+      "baseline_action": "ESCALATE (email, Rs 132,800)",
+      "agent_strategy": "REQUEST_PAYMENT",
+      "agent_action": "REQUEST_PAYMENT (email, Rs 132,800)",
+      "verdict": "N/A (case does not reproduce at this seed)",
+      "rationale": "Debtor DEB-004 does not currently exhibit the TDS_UNDERPAID archetype this case demonstrates, the agent did not diverge from baseline, the agent's strategy was not one of ['RECONCILE'], or the underlying mechanism this archetype depends on does not actually hold for this debtor; re-run at a different --seed to see it, or treat this row as inapplicable."
+    },
+    {
+      "case_id": 2,
+      "case_name": "Off-Rail NEFT Payment (UTR Verification)",
+      "debtor_id": "DEB-005",
+      "debtor_name": "Meridian Logistics",
+      "baseline_strategy": "ESCALATE",
+      "baseline_action": "ESCALATE (email, Rs 6,262,660)",
+      "agent_strategy": "RECONCILE",
+      "agent_action": "RECONCILE (whatsapp, Rs 0)",
+      "verdict": "Agent Win (Prevents double-billing good payer)",
+      "rationale": "UTR submitted; Agent reconciles bank, Baseline demands full payment."
+    },
+    {
+      "case_id": 3,
+      "case_name": "Active Dispute (Dispute Triage)",
+      "debtor_id": "DEB-020",
+      "debtor_name": "Pushpa Foods Pvt Ltd",
+      "baseline_strategy": "ESCALATE",
+      "baseline_action": "ESCALATE (email, Rs 1,075,300)",
+      "agent_strategy": "RECONCILE",
+      "agent_action": "RECONCILE (email, Rs 0)",
+      "verdict": "N/A (case does not reproduce at this seed)",
+      "rationale": "Debtor DEB-020 does not currently exhibit the DISPUTED archetype this case demonstrates, the agent did not diverge from baseline, the agent's strategy was not one of ['HUMAN_HANDOFF', 'RESOLVE_DISPUTE'], or the underlying mechanism this archetype depends on does not actually hold for this debtor; re-run at a different --seed to see it, or treat this row as inapplicable."
+    },
+    {
+      "case_id": 4,
+      "case_name": "Trader Ineligible Merchant (MSMED Refusal)",
+      "debtor_id": "DEB-018",
+      "debtor_name": "Mahalaxmi Hardware",
+      "baseline_strategy": "ESCALATE",
+      "baseline_action": "ESCALATE (email, Rs 6,079,700)",
+      "agent_strategy": "REQUEST_PAYMENT",
+      "agent_action": "REQUEST_PAYMENT (email, Rs 6,079,700)",
+      "verdict": "Agent Win (Avoids unlawful statutory threats)",
+      "rationale": "Supplier is a registered trader; Agent chases commercially and declines the statutory notice, Baseline cites Section 15/16 regardless."
+    },
+    {
+      "case_id": 5,
+      "case_name": "VIP Relationship Protection (<5% Exposure)",
+      "debtor_id": "DEB-012",
+      "debtor_name": "Everest Cold Chain",
+      "baseline_strategy": "ESCALATE",
+      "baseline_action": "ESCALATE (email, Rs 5,654,906)",
+      "agent_strategy": "RECONCILE",
+      "agent_action": "RECONCILE (email, Rs 0)",
+      "verdict": "N/A (case does not reproduce at this seed)",
+      "rationale": "Debtor DEB-012 does not currently exhibit the TDS_UNDERPAID archetype this case demonstrates, the agent did not diverge from baseline, the agent's strategy was not one of ['RECONCILE'], or the underlying mechanism this archetype depends on does not actually hold for this debtor; re-run at a different --seed to see it, or treat this row as inapplicable."
+    },
+    {
+      "case_id": 6,
+      "case_name": "Opt-Out Debtor (Permanent Suppression)",
+      "debtor_id": "DEB-008",
+      "debtor_name": "Girija Chemicals Pvt Ltd",
+      "baseline_strategy": "ESCALATE",
+      "baseline_action": "ESCALATE (email, Rs 339,156)",
+      "agent_strategy": "WAIT",
+      "agent_action": "WAIT (none, Rs 0)",
+      "verdict": "Agent Win (Zero harassment compliance)",
+      "rationale": "Debtor requested opt-out; Agent permanently suppresses contact, Baseline continues spam."
+    },
+    {
+      "case_id": 7,
+      "case_name": "Reliable Late Payer (Restraint over Noise)",
+      "debtor_id": "DEB-017",
+      "debtor_name": "Silverline Interiors",
+      "baseline_strategy": "ESCALATE",
+      "baseline_action": "ESCALATE (email, Rs 910,254)",
+      "agent_strategy": "REQUEST_PAYMENT",
+      "agent_action": "REQUEST_PAYMENT (email, Rs 910,254)",
+      "verdict": "N/A (case does not reproduce at this seed)",
+      "rationale": "Debtor DEB-017 does not currently exhibit the OVERDUE archetype this case demonstrates, the agent did not diverge from baseline, the agent's strategy was not one of ['WAIT'], or the underlying mechanism this archetype depends on does not actually hold for this debtor; re-run at a different --seed to see it, or treat this row as inapplicable."
+    },
+    {
+      "case_id": 8,
+      "case_name": "Complex Mixed-State Account (Human Handoff)",
+      "debtor_id": "DEB-007",
+      "debtor_name": "Nova Retail Systems",
+      "baseline_strategy": "ESCALATE",
+      "baseline_action": "ESCALATE (email, Rs 976,800)",
+      "agent_strategy": "RECONCILE",
+      "agent_action": "RECONCILE (email, Rs 0)",
+      "verdict": "N/A (case does not reproduce at this seed)",
+      "rationale": "Debtor DEB-007 does not currently exhibit the PARTIALLY_PAID archetype this case demonstrates, the agent did not diverge from baseline, the agent's strategy was not one of ['HUMAN_HANDOFF'], or the underlying mechanism this archetype depends on does not actually hold for this debtor; re-run at a different --seed to see it, or treat this row as inapplicable."
+    }
+  ],
+  "agent_decisions": [
+    {
+      "debtor_id": "DEB-001",
+      "debtor_name": "Acme Industries Pvt Ltd",
+      "strategy": "REQUEST_PAYMENT",
+      "channel": "email",
+      "language": "hinglish",
+      "tone": "firm",
+      "ask_amount_paise": 523740000,
+      "deadline_requested": "2026-09-05",
+      "reasoning": "The debtor has multiple severely overdue invoices (ranging from 16 to 66 days past due) totaling Rs 5,237,400. While the debtor has a history of paying late (average 21.1 days late), the accumulation of four open overdue invoices exceeds normal commercial tolerance, warranting a direct request for payment.",
+      "rejected_actions": [
+        {
+          "strategy": "WAIT",
+          "reason": "Invoices are significantly past due with multiple open items; waiting any longer risks cash flow and goes beyond typical late payment tolerances."
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Although permitted, jumping straight to legal escalation would unnecessarily harm a high-value long-term relationship since prior disputes and promises have been reasonably handled."
+        }
+      ],
+      "confidence": 0.92,
+      "review_required": false,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4212"
+    },
+    {
+      "debtor_id": "DEB-002",
+      "debtor_name": "Vertex Distributors",
+      "strategy": "RESOLVE_DISPUTE",
+      "channel": "email",
+      "language": "en",
+      "tone": "collaborative",
+      "ask_amount_paise": null,
+      "deadline_requested": "2026-09-02",
+      "reasoning": "The invoice is currently in a DISPUTED state with the buyer claiming payment via NEFT with UTR 511923447. In accordance with B2B recovery rules for disputed invoices, we must resolve the dispute and verify the UTR before requesting any payment.",
+      "rejected_actions": [
+        {
+          "strategy": "HUMAN_HANDOFF",
+          "reason": "The dispute contains a specific UTR reference which can be verified via bank reconciliation checks before requiring human intervention."
+        },
+        {
+          "strategy": "WAIT",
+          "reason": "Leaving an active dispute unaddressed risks damaging the long-term relationship and delays proper reconciliation of the claimed NEFT payment."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4302"
+    },
+    {
+      "debtor_id": "DEB-003",
+      "debtor_name": "Sundaram Auto Components",
+      "strategy": "OBTAIN_PROMISE",
+      "channel": "email",
+      "language": "en",
+      "tone": "collaborative",
+      "ask_amount_paise": 145160000,
+      "deadline_requested": "2026-09-05",
+      "reasoning": "Invoice INV-4090 is significantly overdue by 64 days and INV-4313 is recently overdue by 3 days. Given the strong historical relationship since 2019 and a good track record of keeping promises (4 of 5), a collaborative approach asking for a clear payment promise and schedule on the total collectible amount of Rs 1,451,600 is most appropriate.",
+      "rejected_actions": [
+        {
+          "strategy": "ESCALATE",
+          "reason": "Escalation is premature as the debtor has a strong history of keeping promises and a valuable long-term relationship worth preserving."
+        },
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Obtaining a specific promise to pay is preferred over a generic payment request given the substantial overdue amount on INV-4090."
+        }
+      ],
+      "confidence": 0.92,
+      "review_required": false,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4090"
+    },
+    {
+      "debtor_id": "DEB-004",
+      "debtor_name": "Kaveri Textiles Pvt Ltd",
+      "strategy": "REQUEST_PAYMENT",
+      "channel": "email",
+      "language": "hinglish",
+      "tone": "firm",
+      "ask_amount_paise": 13280000,
+      "deadline_requested": "2026-09-02",
+      "reasoning": "The invoice INV-4001 is significantly overdue by 77 days, which well exceeds the debtor's typical average days late of 8.8 days. Since the total collectible amount is 132,800 INR and there are no ongoing disputes or TDS/off-rail reconciliation issues, a direct payment request via email in Hinglish is appropriate to prompt clearance while protecting the long-term relationship.",
+      "rejected_actions": [
+        {
+          "strategy": "WAIT",
+          "reason": "The invoice is already 77 days overdue, far exceeding the debtor's historical average of 8.8 days late."
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Although the supplier is MSME eligible, immediate legal escalation would unnecessarily damage the strong trading relationship without a final direct request."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4001"
+    },
+    {
+      "debtor_id": "DEB-005",
+      "debtor_name": "Meridian Logistics",
+      "strategy": "RECONCILE",
+      "channel": "whatsapp",
+      "language": "hinglish",
+      "tone": "collaborative",
+      "ask_amount_paise": 0,
+      "deadline_requested": "2026-09-02",
+      "reasoning": "Policy envelope dropped an ask of Rs 6,199,460 from a RECONCILE decision, which asks for no money. Meridian Logistics has multiple open invoices requiring statutory reconciliation due to TDS underpaid states and off-rail bank payments (INV-4052, INV-4282, INV-4243), alongside other overdue items. We must request Form 26AS/TDS certificates and UTR verification before aggressive payment demands are made, protecting our long-term commercial relationship.",
+      "rejected_actions": [
+        {
+          "strategy": "ESCALATE",
+          "reason": "Escalation or legal threats are premature as several invoices involve verifiable TDS and off-rail payment reconciliation needs rather than outright default."
+        },
+        {
+          "strategy": "WAIT",
+          "reason": "Although the debtor has a good history, multiple invoices have significant overdue days and require reconciliation or payment action, making inaction unadvisable."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": true,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4243"
+    },
+    {
+      "debtor_id": "DEB-006",
+      "debtor_name": "Prakash Engineering Works",
+      "strategy": "RECONCILE",
+      "channel": "whatsapp",
+      "language": "hinglish",
+      "tone": "collaborative",
+      "ask_amount_paise": 0,
+      "deadline_requested": "2026-09-05",
+      "reasoning": "Policy envelope dropped an ask of Rs 2,598,600 from a RECONCILE decision, which asks for no money. One of the open invoices (INV-4096) is marked as PAID_OFF_RAIL with a UTR reference provided. Before requesting payment on the full balance or escalating, we must reconcile this off-rail payment against our bank statement to ensure accurate accounting of the total collectible amount.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Cannot request payment for the full balance without first reconciling the off-rail payment made for invoice INV-4096."
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Escalation is premature as there is an unverified off-rail payment that needs bank reconciliation first."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": true,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4096"
+    },
+    {
+      "debtor_id": "DEB-007",
+      "debtor_name": "Nova Retail Systems",
+      "strategy": "RECONCILE",
+      "channel": "email",
+      "language": "hinglish",
+      "tone": "formal",
+      "ask_amount_paise": 0,
+      "deadline_requested": "2026-09-02",
+      "reasoning": "Policy envelope dropped an ask of Rs 976,800 from a RECONCILE decision, which asks for no money. One of the open invoices is marked as PAID_OFF_RAIL with an associated UTR reference which needs verification against bank statements. We need to reconcile this off-rail payment before pursuing the remaining overdue invoice.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Cannot request full payment immediately as one open invoice has an off-rail payment reference that must first be reconciled."
+        },
+        {
+          "strategy": "WAIT",
+          "reason": "Invoice INV-4156 is significantly overdue by 73 days and requires active reconciliation and follow-up rather than waiting."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": true,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4217"
+    },
+    {
+      "debtor_id": "DEB-008",
+      "debtor_name": "Girija Chemicals Pvt Ltd",
+      "strategy": "WAIT",
+      "channel": "none",
+      "language": "hinglish",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "debtor has permanently opted out of recovery communications",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "OBTAIN_PROMISE",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "NEGOTIATE_PARTIAL",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "RESOLVE_DISPUTE",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "RECONCILE",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "HUMAN_HANDOFF",
+          "reason": "debtor has permanently opted out of recovery communications"
+        }
+      ],
+      "confidence": 1.0,
+      "review_required": false,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": null
+    },
+    {
+      "debtor_id": "DEB-009",
+      "debtor_name": "Tandon Steel Traders",
+      "strategy": "REQUEST_PAYMENT",
+      "channel": "email",
+      "language": "hinglish",
+      "tone": "firm",
+      "ask_amount_paise": 282255300,
+      "deadline_requested": "2026-09-05",
+      "reasoning": "Multiple invoices are significantly overdue (up to 81 days), exceeding their average delay threshold. The total outstanding amount is substantial at Rs 2.82M. Since no reconciliations or disputes apply, a formal request for full payment via email is appropriate while respecting the minimum ask amount constraints.",
+      "rejected_actions": [
+        {
+          "strategy": "ESCALATE",
+          "reason": "Although overdue, this is a high-value active customer with Rs 83.9M annual volume; legal or statutory escalation is premature before a firm payment request."
+        },
+        {
+          "strategy": "WAIT",
+          "reason": "Invoices are overdue by up to 81 days with zero recorded promises kept history, so waiting further risks cash flow."
+        }
+      ],
+      "confidence": 0.92,
+      "review_required": false,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4204"
+    },
+    {
+      "debtor_id": "DEB-010",
+      "debtor_name": "Bluepeak Softworks",
+      "strategy": "WAIT",
+      "channel": "none",
+      "language": "hinglish",
+      "tone": "collaborative",
+      "ask_amount_paise": null,
+      "deadline_requested": null,
+      "reasoning": "Policy envelope dropped channel from a WAIT decision, which contacts nobody. The debtor Bluepeak Softworks is only 9 days overdue, which is well within their historical average days late of 15.2 days. They have a strong relationship with 100 percent promises kept and high annual value. Applying restraint per core recovery rules is optimal to protect the relationship.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Premature outreach given the debtor is within their normal payment lag pattern and the relationship value is high."
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Unwarranted escalation since overdue duration is short and payment history is reliable."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": true,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": null
+    },
+    {
+      "debtor_id": "DEB-011",
+      "debtor_name": "Rajshree Packaging",
+      "strategy": "REQUEST_PAYMENT",
+      "channel": "email",
+      "language": "hinglish",
+      "tone": "formal",
+      "ask_amount_paise": 135063300,
+      "deadline_requested": "2026-09-02",
+      "reasoning": "Debtor has multiple invoices significantly overdue up to 47 days, exceeding the normal historical average days late of 6.3 days. Since no disputes or reconciliation issues exist, a formal payment request for the full collectible amount is warranted via email.",
+      "rejected_actions": [
+        {
+          "strategy": "WAIT",
+          "reason": "Invoices are overdue by up to 47 days, which significantly exceeds the average delay tolerance and historical pattern."
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Although the supplier is MSME eligible, the relationship is strong and long-standing with high overall value, making immediate legal escalation premature before a standard payment reminder."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4195"
+    },
+    {
+      "debtor_id": "DEB-012",
+      "debtor_name": "Everest Cold Chain",
+      "strategy": "RECONCILE",
+      "channel": "email",
+      "language": "en",
+      "tone": "collaborative",
+      "ask_amount_paise": 0,
+      "deadline_requested": "2026-09-05",
+      "reasoning": "Policy envelope dropped an ask of Rs 5,644,100 from a RECONCILE decision, which asks for no money. The debtor account has invoices with TDS_UNDERPAID and PAID_OFF_RAIL states that require reconciliation before standard payment requests or escalation can proceed. Specifically, we need to verify the bank UTR reference for INV-4300 and request Form 26AS or TDS certificates for INV-4252 and INV-4277.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Invoices require reconciliation of TDS deductions and off-rail payments before sending a direct demand for payment."
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Premature to escalate legally given the presence of unverified off-rail payments and TDS entries that need joint account reconciliation."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": true,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4277"
+    },
+    {
+      "debtor_id": "DEB-013",
+      "debtor_name": "Anand Electricals Pvt Ltd",
+      "strategy": "RESOLVE_DISPUTE",
+      "channel": "whatsapp",
+      "language": "hinglish",
+      "tone": "collaborative",
+      "ask_amount_paise": null,
+      "deadline_requested": null,
+      "reasoning": "Account has an active dispute on invoice INV-4226 regarding rate mismatch with the purchase order. As per policy and commercial best practices, open invoice disputes must be resolved before any payment outreach or collection activity occurs to protect the long-term B2B relationship.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Open invoice dispute requires resolution before chasing payment."
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Cannot escalate an account with an active open dispute."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4226"
+    },
+    {
+      "debtor_id": "DEB-014",
+      "debtor_name": "Coastal Marine Supplies",
+      "strategy": "RESOLVE_DISPUTE",
+      "channel": "email",
+      "language": "hinglish",
+      "tone": "collaborative",
+      "ask_amount_paise": null,
+      "deadline_requested": null,
+      "reasoning": "Coastal Marine Supplies has open invoices with active disputes, specifically regarding rate mismatches and suspected duplication. Per policy, open disputes must be addressed and resolved prior to executing any payment collection requests or escalation.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Open invoice disputes require resolution before chasing payment."
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Cannot escalate an account with an active open dispute."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4069"
+    },
+    {
+      "debtor_id": "DEB-015",
+      "debtor_name": "Hexa Print Solutions",
+      "strategy": "REQUEST_PAYMENT",
+      "channel": "email",
+      "language": "en",
+      "tone": "firm",
+      "ask_amount_paise": 179670000,
+      "deadline_requested": "2026-09-05",
+      "reasoning": "Hexa Print Solutions has three open invoices significantly overdue, with the oldest being 87 days overdue (well beyond their typical 31.6-day average lateness). Since they have a high-value relationship and perfect prior promise-keeping history, we initiate a direct payment request for the full collectible amount of Rs 1,796,700 without aggressive escalation or concessions.",
+      "rejected_actions": [
+        {
+          "strategy": "WAIT",
+          "reason": "Invoices are excessively overdue at 87 days, exceeding their normal average delay pattern."
+        },
+        {
+          "strategy": "NEGOTIATE_PARTIAL",
+          "reason": "There is no financial hardship indicator requiring a discount or concession; full payment is appropriate."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4046"
+    },
+    {
+      "debtor_id": "DEB-016",
+      "debtor_name": "Deccan Agro Processors",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "language": "en",
+      "tone": "formal",
+      "ask_amount_paise": 100950000,
+      "deadline_requested": "2026-09-02",
+      "reasoning": "Both invoices are significantly overdue (83 and 76 days respectively), exceeding the average payment delay. Given the high overdue amount and MSME eligibility, formal escalation is warranted to protect cash flow.",
+      "rejected_actions": [
+        {
+          "strategy": "WAIT",
+          "reason": "Invoices are excessively overdue beyond historical norms and pose financial risk."
+        },
+        {
+          "strategy": "NEGOTIATE_PARTIAL",
+          "reason": "Full collectible amount should be requested first before offering concessions."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4173"
+    },
+    {
+      "debtor_id": "DEB-017",
+      "debtor_name": "Silverline Interiors",
+      "strategy": "REQUEST_PAYMENT",
+      "channel": "email",
+      "language": "en",
+      "tone": "formal",
+      "ask_amount_paise": 91025400,
+      "deadline_requested": "2026-09-02",
+      "reasoning": "The debtor Silverline Interiors has three open invoices overdue by 41 to 50 days, surpassing their historical average days late of 10.9 days. With a strong long-term relationship and high volume, a polite yet firm payment request is appropriate to prompt settlement of the full collectible amount without aggressive escalation.",
+      "rejected_actions": [
+        {
+          "strategy": "WAIT",
+          "reason": "Invoices are overdue well beyond their normal average late pattern of 11 days, with one invoice at 50 days overdue, requiring proactive outreach."
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Premature to escalate legally given the strong 12-month relationship value and perfect historical promise-keeping record."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4330"
+    },
+    {
+      "debtor_id": "DEB-018",
+      "debtor_name": "Mahalaxmi Hardware",
+      "strategy": "REQUEST_PAYMENT",
+      "channel": "email",
+      "language": "en",
+      "tone": "firm",
+      "ask_amount_paise": 607970000,
+      "deadline_requested": "2026-09-02",
+      "reasoning": "The debtor has multiple overdue invoices, with two significantly past due (88 and 95 days). Given the high value of the outstanding balance and the fact that the debtor has a strong history of keeping promises, a firm request for payment is appropriate to address the aging invoices while maintaining the professional relationship. Statutory escalation is not permitted for this trader-supplier.",
+      "rejected_actions": [
+        {
+          "strategy": "WAIT",
+          "reason": "The aging of two invoices (88 and 95 days) exceeds the debtor's typical average delay, making further waiting commercially imprudent."
+        },
+        {
+          "strategy": "OBTAIN_PROMISE",
+          "reason": "Given the significant total value and the age of the oldest invoices, a direct request for payment is more effective than simply seeking a promise."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4274"
+    },
+    {
+      "debtor_id": "DEB-019",
+      "debtor_name": "Orbit Instruments Pvt Ltd",
+      "strategy": "RECONCILE",
+      "channel": "whatsapp",
+      "language": "en",
+      "tone": "collaborative",
+      "ask_amount_paise": 0,
+      "deadline_requested": "2026-09-02",
+      "reasoning": "Policy envelope dropped an ask of Rs 5,266,500 from a RECONCILE decision, which asks for no money. The account has significant overdue invoices (up to 73 days) and one invoice with a TDS deduction. Given the high value and the presence of a TDS-related discrepancy, a reconciliation-first approach is necessary to ensure all records are aligned before requesting full payment. This maintains the professional relationship while addressing the specific TDS documentation requirement for INV-4227.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Direct payment request is premature without first reconciling the TDS deduction on INV-4227 to ensure the ledger is accurate."
+        },
+        {
+          "strategy": "WAIT",
+          "reason": "The overdue duration (up to 73 days) exceeds the debtor's average late payment behavior, necessitating proactive engagement."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": true,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4227"
+    },
+    {
+      "debtor_id": "DEB-020",
+      "debtor_name": "Pushpa Foods Pvt Ltd",
+      "strategy": "RECONCILE",
+      "channel": "email",
+      "language": "hinglish",
+      "tone": "collaborative",
+      "ask_amount_paise": 0,
+      "deadline_requested": "2026-09-02",
+      "reasoning": "Policy envelope dropped an ask of Rs 1,075,300 from a RECONCILE decision, which asks for no money. One invoice (INV-4322) is marked as PAID_OFF_RAIL. Before requesting payment for the remaining overdue invoices, we must reconcile the UTR provided for the off-rail payment to ensure the account balance is accurate. The other invoices are significantly overdue, so reconciliation is the necessary first step to clear the path for payment.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Cannot request full payment until the off-rail payment status of INV-4322 is verified to avoid double-billing or accounting errors."
+        },
+        {
+          "strategy": "WAIT",
+          "reason": "The total overdue amount is significant and one invoice is 92 days past due; waiting further without reconciliation is not prudent."
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": true,
+      "action_class": "AUTOMATABLE",
+      "resolution_url": "https://b2b-recovery-agent.vercel.app/r/INV-4322"
+    }
+  ],
+  "baseline_decisions": [
+    {
+      "debtor_id": "DEB-001",
+      "debtor_name": "Acme Industries Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 523740000,
+      "days_overdue": 66,
+      "reasoning": "Invoice overdue by 66 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-002",
+      "debtor_name": "Vertex Distributors",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 27370000,
+      "days_overdue": 68,
+      "reasoning": "Invoice overdue by 68 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-003",
+      "debtor_name": "Sundaram Auto Components",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 145160000,
+      "days_overdue": 64,
+      "reasoning": "Invoice overdue by 64 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-004",
+      "debtor_name": "Kaveri Textiles Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 13280000,
+      "days_overdue": 77,
+      "reasoning": "Invoice overdue by 77 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-005",
+      "debtor_name": "Meridian Logistics",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 626266000,
+      "days_overdue": 70,
+      "reasoning": "Invoice overdue by 70 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-006",
+      "debtor_name": "Prakash Engineering Works",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 259860000,
+      "days_overdue": 86,
+      "reasoning": "Invoice overdue by 86 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-007",
+      "debtor_name": "Nova Retail Systems",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 97680000,
+      "days_overdue": 73,
+      "reasoning": "Invoice overdue by 73 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-008",
+      "debtor_name": "Girija Chemicals Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 33915600,
+      "days_overdue": 87,
+      "reasoning": "Invoice overdue by 87 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-009",
+      "debtor_name": "Tandon Steel Traders",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 282255300,
+      "days_overdue": 81,
+      "reasoning": "Invoice overdue by 81 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-010",
+      "debtor_name": "Bluepeak Softworks",
+      "strategy": "REQUEST_PAYMENT",
+      "channel": "email",
+      "tone": "firm",
+      "ask_amount_paise": 63080000,
+      "days_overdue": 9,
+      "reasoning": "Invoice overdue by 9 days. Day 15 firm follow-up reminder."
+    },
+    {
+      "debtor_id": "DEB-011",
+      "debtor_name": "Rajshree Packaging",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 135063300,
+      "days_overdue": 47,
+      "reasoning": "Invoice overdue by 47 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-012",
+      "debtor_name": "Everest Cold Chain",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 565490600,
+      "days_overdue": 83,
+      "reasoning": "Invoice overdue by 83 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-013",
+      "debtor_name": "Anand Electricals Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 1041074800,
+      "days_overdue": 72,
+      "reasoning": "Invoice overdue by 72 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-014",
+      "debtor_name": "Coastal Marine Supplies",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 707937700,
+      "days_overdue": 87,
+      "reasoning": "Invoice overdue by 87 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-015",
+      "debtor_name": "Hexa Print Solutions",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 179670000,
+      "days_overdue": 87,
+      "reasoning": "Invoice overdue by 87 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-016",
+      "debtor_name": "Deccan Agro Processors",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 100950000,
+      "days_overdue": 83,
+      "reasoning": "Invoice overdue by 83 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-017",
+      "debtor_name": "Silverline Interiors",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 91025400,
+      "days_overdue": 50,
+      "reasoning": "Invoice overdue by 50 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-018",
+      "debtor_name": "Mahalaxmi Hardware",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 607970000,
+      "days_overdue": 95,
+      "reasoning": "Invoice overdue by 95 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-019",
+      "debtor_name": "Orbit Instruments Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 527522400,
+      "days_overdue": 73,
+      "reasoning": "Invoice overdue by 73 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-020",
+      "debtor_name": "Pushpa Foods Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 107530000,
+      "days_overdue": 92,
+      "reasoning": "Invoice overdue by 92 days. Final statutory demand notice."
+    }
+  ]
+}

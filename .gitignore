@@ -15,7 +15,9 @@ venv/
 # Runtime artifacts
 *.db
 *.sqlite3
-runs/
+runs/*
+# The captured live run is the evidence for the live-model numbers; it is replayed, never re-asked.
+!runs/seed2026_live.json
 audit/*.jsonl
 .worktrees/
 context.md

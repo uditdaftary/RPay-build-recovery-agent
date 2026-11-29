@@ -183,12 +183,16 @@ def _usable_rejections(raw: Any, debtor_id: str) -> list[dict[str, Any]]:
     return kept
 
 
-def _record_decision(decision: StrategistDecision) -> None:
+def _record_decision(decision: StrategistDecision, **provenance: Any) -> None:
     """Write `decision.made` in one shape, whatever path produced the decision.
 
     The suppression fast path used to emit a shorter record than the model path, so the
     opted-out debtor — the row the pitch leans on — was the one missing the action class,
     channel and rejected alternatives the results page reads.
+
+    `provenance` is for a caller that did not just make this decision — the replay of a
+    captured run — and exists so that path records where the decision came from without
+    restating every field here.
     """
     audit.record(
         "decision.made",
@@ -211,6 +215,7 @@ def _record_decision(decision: StrategistDecision) -> None:
         # The payment surface this decision points the debtor at, so the audit trail carries
         # the link that was actually sent rather than one reconstructed later.
         resolution_url=decision.resolution_url,
+        **provenance,
     )
 
 
