@@ -66,7 +66,7 @@ CORRECTION_PREFIX = "Policy envelope"
 # fallback that reads like a real decision, so a run is judged complete from these events,
 # never from the decisions. An answer that did not parse is different: the model did answer,
 # production acts on the same fallback, so it is scored as the model's decision, reported
-# as `parse_failed_debtors`, and never re-asked. Re-asking it would be a second opinion.
+# from its events in the report, and never re-asked. Re-asking it would be a second opinion.
 _NO_ANSWER_EVENT = "strategist.model_unavailable"
 _PARSE_FAILED_EVENT = "strategist.parse_failed"
 
@@ -325,7 +325,6 @@ def run_arm(arm: str, seed: int, *, tag: str = "", checkpoint: Path | None = Non
         "as_of": ledger["as_of"],
         "status": "incomplete" if failed else "complete",
         "fallback_debtors": failed,
-        "parse_failed_debtors": _debtors_with(_PARSE_FAILED_EVENT, events),
         "retried_debtors": [],
         "model_calls": calls,
         "decisions": rows,
@@ -430,7 +429,6 @@ def retry_fallbacks(
         model_calls=merged,
         events=record["events"] + new_events,
         fallback_debtors=sorted(still_failed),
-        parse_failed_debtors=_debtors_with(_PARSE_FAILED_EVENT, record["events"] + new_events),
         retried_debtors=retried,
         status="incomplete" if still_failed else "complete",
     )
@@ -683,7 +681,7 @@ def _build_report(runs: list[dict[str, Any]]) -> str:
         failed = ", ".join(f"{m} x{n}" for m, n in sorted(mc.get("failures", {}).items())) or "none"
         spent = ", ".join(mc.get("spent_models", [])) or "none"
         retried = ", ".join(run.get("retried_debtors", [])) or "none"
-        unparsed = ", ".join(run.get("parse_failed_debtors", [])) or "none"
+        unparsed = ", ".join(_debtors_with(_PARSE_FAILED_EVENT, run["events"])) or "none"
         out.append(f"| {s} | live{' (' + tag + ')' if tag else ''} | {mc['attempts']} | {served} | {failed} | {spent} | {retried} | {unparsed} |")
     return "\n".join(out) + "\n"
 

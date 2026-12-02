@@ -314,7 +314,9 @@ def test_an_unparseable_answer_is_scored_as_the_models_and_never_re_asked(monkey
     monkeypatch.setattr(llm, "complete", complete)
     run = ra.run_arm("live", 42)
 
-    assert (run["status"], run["retried_debtors"], run["parse_failed_debtors"]) == ("complete", [], ["DEB-003"])
+    assert (run["status"], run["retried_debtors"], ra._debtors_with(ra._PARSE_FAILED_EVENT, run["events"])) == (
+        "complete", [], ["DEB-003"]
+    )
     assert asked["DEB-003"] == 1
     row = next(d for d in run["decisions"] if d["debtor_id"] == "DEB-003")
     assert row["strategy"] == "HUMAN_HANDOFF"
