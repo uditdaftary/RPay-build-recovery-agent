@@ -255,3 +255,19 @@ def test_a_tripped_breaker_ends_the_run_without_a_retry_pass(monkeypatch):
 
     assert run["status"] == "incomplete" and run["model_calls"]["breaker_tripped"]
     assert fake.calls == 8  # the breaker's 8 consecutive 429s, and not one request more
+
+
+def test_the_report_from_the_saved_runs_reproduces_the_published_figures():
+    """ABLATION.md quotes these rows. A scorer change or an edited run must fail here first."""
+    report = ra.build_report(ra.load_runs())
+    for row in (
+        "| live | 79 | 10 | 1 | 29/79 | 45/56 (80%) | 33/43 (77%) |",
+        "| standin | 79 | 0 | 0 | 0/79 | 56/56 (100%) | 43/43 (100%) |",
+        "| envelope | 79 | 44 | 21 | 42/79 | 13/56 (23%) | 0/43 (0%) |",
+        "| calendar | 79 | 78 | 53 | 0/79 | 0/56 (0%) | 0/43 (0%) |",
+        # credited_cases and the envelope-guaranteed split, per seed
+        "| 42 | live | complete | 4 | 16 | 0 | 6/8 (2 envelope-guaranteed) |",
+        "| 42 | standin | complete | 0 | 20 | 0 | 8/8 (2 envelope-guaranteed) |",
+        "| 2026 | live (captured) | complete | 1 | 18 | 0 | 3/8 (1 envelope-guaranteed) |",
+    ):
+        assert row in report, row
