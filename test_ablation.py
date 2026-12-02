@@ -9,6 +9,7 @@ that is retried without being counted.
 from __future__ import annotations
 
 import contextlib
+import json
 from collections import Counter
 from types import SimpleNamespace
 
@@ -373,3 +374,18 @@ def test_the_breaker_is_flagged_when_its_limit_is_reached_not_on_a_later_call(mo
         fake.generate_content(model="m1")
 
     assert stats["breaker_tripped"] is True  # so run_arm skips the retry pass
+
+
+def test_a_live_run_is_saved_before_its_retry_pass(monkeypatch, unpaced, tmp_path):
+    monkeypatch.setattr(llm, "complete", _flaky_model("DEB-003", failures=1))
+
+    def interrupted(*_args: object, **_kwargs: object) -> dict:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(ra, "retry_fallbacks", interrupted)
+    checkpoint = tmp_path / "ablation_seed42_live.json"
+    with pytest.raises(KeyboardInterrupt):
+        ra.run_arm("live", 42, checkpoint=checkpoint)
+
+    saved = json.loads(checkpoint.read_text(encoding="utf-8"))
+    assert (saved["status"], saved["fallback_debtors"], len(saved["decisions"])) == ("incomplete", ["DEB-003"], 20)

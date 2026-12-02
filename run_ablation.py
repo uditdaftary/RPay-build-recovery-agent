@@ -287,8 +287,17 @@ def _decision_row(decision: StrategistDecision) -> dict[str, Any]:
     return row
 
 
-def run_arm(arm: str, seed: int, *, tag: str = "") -> dict[str, Any]:
-    """Run one arm at one seed and return the raw record to save."""
+def save_record(path: Path, record: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=2, default=str) + "\n", encoding="utf-8")
+
+
+def run_arm(arm: str, seed: int, *, tag: str = "", checkpoint: Path | None = None) -> dict[str, Any]:
+    """Run one arm at one seed and return the raw record to save.
+
+    With `checkpoint`, a live run that needs a retry pass is saved there first, as
+    incomplete, so an interrupt during the retry's backoff does not lose the paid answers.
+    """
     with isolated_audit_log():
         _require_isolation()
         ledger = generate(seed=seed)
@@ -330,6 +339,8 @@ def run_arm(arm: str, seed: int, *, tag: str = "") -> dict[str, Any]:
         return record
     # The spent set is carried from the main pass, never read back from a saved record:
     # `repair` may run after the daily quota has reset.
+    if checkpoint is not None:
+        save_record(checkpoint, record)
     return retry_fallbacks(record, spent_models=tuple(calls["spent_models"]) if calls else ())
 
 
@@ -702,7 +713,7 @@ def main() -> None:
     if args.command == "repair":
         path = run_path(args.seed, "live", args.tag)
         record = retry_fallbacks(json.loads(path.read_text(encoding="utf-8")))
-        path.write_text(json.dumps(record, indent=2, default=str) + "\n", encoding="utf-8")
+        save_record(path, record)
         print(
             f"{path.name}: {record['status']}, retried {record['retried_debtors']}, "
             f"still failing {record['fallback_debtors']}"
@@ -713,9 +724,8 @@ def main() -> None:
         path = run_path(args.seed, arm, args.tag)
         if arm == "live" and path.exists() and not args.force:
             raise SystemExit(f"{path} exists; a live run costs real calls, pass --force to overwrite")
-        record = run_arm(arm, args.seed, tag=args.tag)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(record, indent=2, default=str) + "\n", encoding="utf-8")
+        record = run_arm(arm, args.seed, tag=args.tag, checkpoint=path)
+        save_record(path, record)
         calls = record["model_calls"]
         print(
             f"{path.name}: {record['status']}, {len(record['decisions'])} decisions"
