@@ -1,5 +1,7 @@
 # PayUpPal
 
+[![CI](https://github.com/uditdaftary/RPay-build-recovery-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/uditdaftary/RPay-build-recovery-agent/actions/workflows/ci.yml)
+
 PayUpPal is a B2B receivables recovery agent for Indian small suppliers. For each debtor it decides whether to wait, reconcile a tax or bank-transfer gap, ask for payment, get a promise to pay, resolve a dispute, escalate under the MSMED Act, or hand off to a human.
 
 This matters because calendar dunning (a nudge on day 7, firmer on day 15, a legal notice on day 30) sends the same escalation to everyone. A loyal buyer three days late gets it, a buyer who legitimately withheld TDS gets it, and so does a buyer who already paid by NEFT. In B2B, that can lose the supplier the next purchase order, and it sometimes asserts a statutory claim the supplier is not entitled to make.

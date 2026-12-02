@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Matches the ruff target in pyproject.toml (py312) and .python-version.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # pytest, ruff and beautifulsoup4 (used by the UI tests) are dev-only, so they
+          # are installed here rather than added to the runtime requirements.txt. ruff and
+          # pytest are pinned: pyproject selects whole rule families, so an unpinned ruff
+          # release that stabilises new rules would fail lint on a PR that changed nothing.
+          pip install -r requirements.txt ruff==0.17.6 pytest==9.2.0 beautifulsoup4
+
+      # verify_all.py runs the five offline gates: pytest, ruff, the seed-42 ledger
+      # fingerprint, the offline benchmark and the private-reference leak scan. No gate
+      # touches the network or a model. app/config.py refuses to import without Razorpay
+      # settings, so inert placeholders stand in; they are never sent anywhere. The 6
+      # durable-store tests skip: they run only when STORE_TEST_DATABASE_URL names a
+      # throwaway Postgres (test_store.py), and conftest.py clears DATABASE_URL regardless.
+      - name: Verify
+        env:
+          RAZORPAY_KEY_ID: rzp_test_ci_placeholder
+          RAZORPAY_KEY_SECRET: ci_placeholder_secret
+        run: python verify_all.py
