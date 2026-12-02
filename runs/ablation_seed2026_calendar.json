@@ -1,0 +1,213 @@
+{
+  "seed": 2026,
+  "arm": "calendar",
+  "tag": "",
+  "as_of": "2026-08-26",
+  "status": "complete",
+  "fallback_debtors": [],
+  "retried_debtors": [],
+  "model_calls": null,
+  "decisions": [
+    {
+      "debtor_id": "DEB-001",
+      "debtor_name": "Acme Industries Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 523740000,
+      "days_overdue": 66,
+      "reasoning": "Invoice overdue by 66 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-002",
+      "debtor_name": "Vertex Distributors",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 27370000,
+      "days_overdue": 68,
+      "reasoning": "Invoice overdue by 68 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-003",
+      "debtor_name": "Sundaram Auto Components",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 145160000,
+      "days_overdue": 64,
+      "reasoning": "Invoice overdue by 64 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-004",
+      "debtor_name": "Kaveri Textiles Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 13280000,
+      "days_overdue": 77,
+      "reasoning": "Invoice overdue by 77 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-005",
+      "debtor_name": "Meridian Logistics",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 626266000,
+      "days_overdue": 70,
+      "reasoning": "Invoice overdue by 70 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-006",
+      "debtor_name": "Prakash Engineering Works",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 259860000,
+      "days_overdue": 86,
+      "reasoning": "Invoice overdue by 86 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-007",
+      "debtor_name": "Nova Retail Systems",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 97680000,
+      "days_overdue": 73,
+      "reasoning": "Invoice overdue by 73 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-008",
+      "debtor_name": "Girija Chemicals Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 33915600,
+      "days_overdue": 87,
+      "reasoning": "Invoice overdue by 87 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-009",
+      "debtor_name": "Tandon Steel Traders",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 282255300,
+      "days_overdue": 81,
+      "reasoning": "Invoice overdue by 81 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-010",
+      "debtor_name": "Bluepeak Softworks",
+      "strategy": "REQUEST_PAYMENT",
+      "channel": "email",
+      "tone": "firm",
+      "ask_amount_paise": 63080000,
+      "days_overdue": 9,
+      "reasoning": "Invoice overdue by 9 days. Day 15 firm follow-up reminder."
+    },
+    {
+      "debtor_id": "DEB-011",
+      "debtor_name": "Rajshree Packaging",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 135063300,
+      "days_overdue": 47,
+      "reasoning": "Invoice overdue by 47 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-012",
+      "debtor_name": "Everest Cold Chain",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 565490600,
+      "days_overdue": 83,
+      "reasoning": "Invoice overdue by 83 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-013",
+      "debtor_name": "Anand Electricals Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 1041074800,
+      "days_overdue": 72,
+      "reasoning": "Invoice overdue by 72 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-014",
+      "debtor_name": "Coastal Marine Supplies",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 707937700,
+      "days_overdue": 87,
+      "reasoning": "Invoice overdue by 87 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-015",
+      "debtor_name": "Hexa Print Solutions",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 179670000,
+      "days_overdue": 87,
+      "reasoning": "Invoice overdue by 87 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-016",
+      "debtor_name": "Deccan Agro Processors",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 100950000,
+      "days_overdue": 83,
+      "reasoning": "Invoice overdue by 83 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-017",
+      "debtor_name": "Silverline Interiors",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 91025400,
+      "days_overdue": 50,
+      "reasoning": "Invoice overdue by 50 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-018",
+      "debtor_name": "Mahalaxmi Hardware",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 607970000,
+      "days_overdue": 95,
+      "reasoning": "Invoice overdue by 95 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-019",
+      "debtor_name": "Orbit Instruments Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 527522400,
+      "days_overdue": 73,
+      "reasoning": "Invoice overdue by 73 days. Final statutory demand notice."
+    },
+    {
+      "debtor_id": "DEB-020",
+      "debtor_name": "Pushpa Foods Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "tone": "formal",
+      "ask_amount_paise": 107530000,
+      "days_overdue": 92,
+      "reasoning": "Invoice overdue by 92 days. Final statutory demand notice."
+    }
+  ],
+  "events": []
+}

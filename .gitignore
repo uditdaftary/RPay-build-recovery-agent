@@ -18,6 +18,8 @@ venv/
 runs/*
 # The captured live run is the evidence for the live-model numbers; it is replayed, never re-asked.
 !runs/seed2026_live.json
+# Raw outputs of the live-vs-stand-in ablation (run_ablation.py), the evidence behind ABLATION.md.
+!runs/ablation_seed*.json
 audit/*.jsonl
 .worktrees/
 context.md

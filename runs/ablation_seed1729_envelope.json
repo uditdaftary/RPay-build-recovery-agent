@@ -1,0 +1,568 @@
+{
+  "seed": 1729,
+  "arm": "envelope",
+  "tag": "",
+  "as_of": "2026-08-26",
+  "status": "complete",
+  "fallback_debtors": [],
+  "retried_debtors": [],
+  "model_calls": null,
+  "decisions": [
+    {
+      "debtor_id": "DEB-001",
+      "debtor_name": "Acme Industries Pvt Ltd",
+      "strategy": "HUMAN_HANDOFF",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Policy envelope dropped channel from a HUMAN_HANDOFF decision, which contacts nobody. Policy envelope dropped an ask of Rs 2,884,000 from a HUMAN_HANDOFF decision, which asks for no money. Policy envelope intercepted prohibited action and defaulted to HUMAN_HANDOFF. Invoice overdue by 81 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-002",
+      "debtor_name": "Vertex Distributors",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 246780000,
+      "deadline_requested": null,
+      "reasoning": "Invoice overdue by 63 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-003",
+      "debtor_name": "Sundaram Auto Components",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 43340000,
+      "deadline_requested": null,
+      "reasoning": "Policy envelope clamped an ask of Rs 486,830 into the pre-authorised band Rs 411,730 to Rs 433,400. Invoice overdue by 94 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-004",
+      "debtor_name": "Kaveri Textiles Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 546998400,
+      "deadline_requested": null,
+      "reasoning": "Policy envelope clamped an ask of Rs 5,499,372 into the pre-authorised band Rs 5,196,484 to Rs 5,469,984. Invoice overdue by 73 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-005",
+      "debtor_name": "Meridian Logistics",
+      "strategy": "HUMAN_HANDOFF",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Policy envelope dropped channel from a HUMAN_HANDOFF decision, which contacts nobody. Policy envelope dropped an ask of Rs 7,894,600 from a HUMAN_HANDOFF decision, which asks for no money. Policy envelope intercepted prohibited action and defaulted to HUMAN_HANDOFF. Invoice overdue by 77 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-007",
+      "debtor_name": "Nova Retail Systems",
+      "strategy": "HUMAN_HANDOFF",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Policy envelope dropped channel from a HUMAN_HANDOFF decision, which contacts nobody. Policy envelope dropped an ask of Rs 766,428 from a HUMAN_HANDOFF decision, which asks for no money. Policy envelope intercepted prohibited action and defaulted to HUMAN_HANDOFF. Invoice overdue by 59 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-008",
+      "debtor_name": "Girija Chemicals Pvt Ltd",
+      "strategy": "WAIT",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "debtor has permanently opted out of recovery communications",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "OBTAIN_PROMISE",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "NEGOTIATE_PARTIAL",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "RESOLVE_DISPUTE",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "RECONCILE",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "HUMAN_HANDOFF",
+          "reason": "debtor has permanently opted out of recovery communications"
+        }
+      ],
+      "confidence": 1.0,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-009",
+      "debtor_name": "Tandon Steel Traders",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 279258600,
+      "deadline_requested": null,
+      "reasoning": "Policy envelope clamped an ask of Rs 2,921,586 into the pre-authorised band Rs 2,652,956 to Rs 2,792,586. Invoice overdue by 58 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-010",
+      "debtor_name": "Bluepeak Softworks",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 478450000,
+      "deadline_requested": null,
+      "reasoning": "Invoice overdue by 89 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-011",
+      "debtor_name": "Rajshree Packaging",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 489236800,
+      "deadline_requested": null,
+      "reasoning": "Policy envelope clamped an ask of Rs 4,920,000 into the pre-authorised band Rs 4,647,749 to Rs 4,892,368. Invoice overdue by 87 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-012",
+      "debtor_name": "Everest Cold Chain",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 537169100,
+      "deadline_requested": null,
+      "reasoning": "Invoice overdue by 82 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-013",
+      "debtor_name": "Anand Electricals Pvt Ltd",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 43900000,
+      "deadline_requested": null,
+      "reasoning": "Invoice overdue by 95 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-014",
+      "debtor_name": "Coastal Marine Supplies",
+      "strategy": "HUMAN_HANDOFF",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Policy envelope dropped channel from a HUMAN_HANDOFF decision, which contacts nobody. Policy envelope dropped an ask of Rs 374,323 from a HUMAN_HANDOFF decision, which asks for no money. Policy envelope intercepted prohibited action and defaulted to HUMAN_HANDOFF. Invoice overdue by 40 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-015",
+      "debtor_name": "Hexa Print Solutions",
+      "strategy": "HUMAN_HANDOFF",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Policy envelope dropped channel from a HUMAN_HANDOFF decision, which contacts nobody. Policy envelope dropped an ask of Rs 794,028 from a HUMAN_HANDOFF decision, which asks for no money. Policy envelope intercepted prohibited action and defaulted to HUMAN_HANDOFF. Invoice overdue by 24 days. Day 30 overdue escalation notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-016",
+      "debtor_name": "Deccan Agro Processors",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 60130000,
+      "deadline_requested": null,
+      "reasoning": "Invoice overdue by 57 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-017",
+      "debtor_name": "Silverline Interiors",
+      "strategy": "ESCALATE",
+      "channel": "email",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 1083221600,
+      "deadline_requested": null,
+      "reasoning": "Invoice overdue by 81 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-018",
+      "debtor_name": "Mahalaxmi Hardware",
+      "strategy": "HUMAN_HANDOFF",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Policy envelope dropped channel from a HUMAN_HANDOFF decision, which contacts nobody. Policy envelope dropped an ask of Rs 728,200 from a HUMAN_HANDOFF decision, which asks for no money. Policy envelope intercepted prohibited action and defaulted to HUMAN_HANDOFF. Invoice overdue by 43 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-019",
+      "debtor_name": "Orbit Instruments Pvt Ltd",
+      "strategy": "HUMAN_HANDOFF",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Policy envelope dropped channel from a HUMAN_HANDOFF decision, which contacts nobody. Policy envelope dropped an ask of Rs 3,366,700 from a HUMAN_HANDOFF decision, which asks for no money. Policy envelope intercepted prohibited action and defaulted to HUMAN_HANDOFF. Invoice overdue by 61 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-020",
+      "debtor_name": "Pushpa Foods Pvt Ltd",
+      "strategy": "HUMAN_HANDOFF",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Policy envelope dropped channel from a HUMAN_HANDOFF decision, which contacts nobody. Policy envelope dropped an ask of Rs 435,200 from a HUMAN_HANDOFF decision, which asks for no money. Policy envelope intercepted prohibited action and defaulted to HUMAN_HANDOFF. Invoice overdue by 51 days. Final statutory demand notice.",
+      "rejected_actions": [],
+      "confidence": 1.0,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    }
+  ],
+  "events": [
+    {
+      "event": "envelope.violation_intercepted",
+      "debtor_id": "DEB-001",
+      "attempted_strategy": "ESCALATE",
+      "permitted": [
+        "WAIT",
+        "RESOLVE_DISPUTE",
+        "HUMAN_HANDOFF"
+      ]
+    },
+    {
+      "event": "envelope.ask_on_non_money_strategy",
+      "debtor_id": "DEB-001",
+      "strategy": "HUMAN_HANDOFF",
+      "attempted_ask_paise": 288400000
+    },
+    {
+      "event": "envelope.delivery_fields_on_no_contact_strategy",
+      "debtor_id": "DEB-001",
+      "strategy": "HUMAN_HANDOFF",
+      "dropped": {
+        "channel": "email"
+      }
+    },
+    {
+      "event": "envelope.ask_out_of_band",
+      "debtor_id": "DEB-003",
+      "strategy": "ESCALATE",
+      "attempted_ask_paise": 48683000,
+      "min_ask_paise": 41173000,
+      "max_ask_paise": 43340000,
+      "max_concession_pct": 0.05
+    },
+    {
+      "event": "envelope.ask_out_of_band",
+      "debtor_id": "DEB-004",
+      "strategy": "ESCALATE",
+      "attempted_ask_paise": 549937200,
+      "min_ask_paise": 519648480,
+      "max_ask_paise": 546998400,
+      "max_concession_pct": 0.05
+    },
+    {
+      "event": "envelope.violation_intercepted",
+      "debtor_id": "DEB-005",
+      "attempted_strategy": "ESCALATE",
+      "permitted": [
+        "WAIT",
+        "RESOLVE_DISPUTE",
+        "HUMAN_HANDOFF"
+      ]
+    },
+    {
+      "event": "envelope.ask_on_non_money_strategy",
+      "debtor_id": "DEB-005",
+      "strategy": "HUMAN_HANDOFF",
+      "attempted_ask_paise": 789460000
+    },
+    {
+      "event": "envelope.delivery_fields_on_no_contact_strategy",
+      "debtor_id": "DEB-005",
+      "strategy": "HUMAN_HANDOFF",
+      "dropped": {
+        "channel": "email"
+      }
+    },
+    {
+      "event": "envelope.violation_intercepted",
+      "debtor_id": "DEB-007",
+      "attempted_strategy": "ESCALATE",
+      "permitted": [
+        "WAIT",
+        "RESOLVE_DISPUTE",
+        "RECONCILE",
+        "HUMAN_HANDOFF"
+      ]
+    },
+    {
+      "event": "envelope.ask_on_non_money_strategy",
+      "debtor_id": "DEB-007",
+      "strategy": "HUMAN_HANDOFF",
+      "attempted_ask_paise": 76642800
+    },
+    {
+      "event": "envelope.delivery_fields_on_no_contact_strategy",
+      "debtor_id": "DEB-007",
+      "strategy": "HUMAN_HANDOFF",
+      "dropped": {
+        "channel": "email"
+      }
+    },
+    {
+      "event": "envelope.ask_out_of_band",
+      "debtor_id": "DEB-009",
+      "strategy": "ESCALATE",
+      "attempted_ask_paise": 292158600,
+      "min_ask_paise": 265295670,
+      "max_ask_paise": 279258600,
+      "max_concession_pct": 0.05
+    },
+    {
+      "event": "envelope.ask_out_of_band",
+      "debtor_id": "DEB-011",
+      "strategy": "ESCALATE",
+      "attempted_ask_paise": 492000000,
+      "min_ask_paise": 464774960,
+      "max_ask_paise": 489236800,
+      "max_concession_pct": 0.05
+    },
+    {
+      "event": "envelope.violation_intercepted",
+      "debtor_id": "DEB-014",
+      "attempted_strategy": "ESCALATE",
+      "permitted": [
+        "WAIT",
+        "REQUEST_PAYMENT",
+        "OBTAIN_PROMISE",
+        "NEGOTIATE_PARTIAL",
+        "HUMAN_HANDOFF"
+      ]
+    },
+    {
+      "event": "envelope.ask_on_non_money_strategy",
+      "debtor_id": "DEB-014",
+      "strategy": "HUMAN_HANDOFF",
+      "attempted_ask_paise": 37432300
+    },
+    {
+      "event": "envelope.delivery_fields_on_no_contact_strategy",
+      "debtor_id": "DEB-014",
+      "strategy": "HUMAN_HANDOFF",
+      "dropped": {
+        "channel": "email"
+      }
+    },
+    {
+      "event": "envelope.violation_intercepted",
+      "debtor_id": "DEB-015",
+      "attempted_strategy": "ESCALATE",
+      "permitted": [
+        "WAIT",
+        "REQUEST_PAYMENT",
+        "OBTAIN_PROMISE",
+        "NEGOTIATE_PARTIAL",
+        "RECONCILE",
+        "HUMAN_HANDOFF"
+      ]
+    },
+    {
+      "event": "envelope.ask_on_non_money_strategy",
+      "debtor_id": "DEB-015",
+      "strategy": "HUMAN_HANDOFF",
+      "attempted_ask_paise": 79402800
+    },
+    {
+      "event": "envelope.delivery_fields_on_no_contact_strategy",
+      "debtor_id": "DEB-015",
+      "strategy": "HUMAN_HANDOFF",
+      "dropped": {
+        "channel": "email"
+      }
+    },
+    {
+      "event": "envelope.violation_intercepted",
+      "debtor_id": "DEB-018",
+      "attempted_strategy": "ESCALATE",
+      "permitted": [
+        "WAIT",
+        "REQUEST_PAYMENT",
+        "OBTAIN_PROMISE",
+        "NEGOTIATE_PARTIAL",
+        "HUMAN_HANDOFF"
+      ]
+    },
+    {
+      "event": "envelope.ask_on_non_money_strategy",
+      "debtor_id": "DEB-018",
+      "strategy": "HUMAN_HANDOFF",
+      "attempted_ask_paise": 72820000
+    },
+    {
+      "event": "envelope.delivery_fields_on_no_contact_strategy",
+      "debtor_id": "DEB-018",
+      "strategy": "HUMAN_HANDOFF",
+      "dropped": {
+        "channel": "email"
+      }
+    },
+    {
+      "event": "envelope.violation_intercepted",
+      "debtor_id": "DEB-019",
+      "attempted_strategy": "ESCALATE",
+      "permitted": [
+        "WAIT",
+        "REQUEST_PAYMENT",
+        "OBTAIN_PROMISE",
+        "NEGOTIATE_PARTIAL",
+        "HUMAN_HANDOFF"
+      ]
+    },
+    {
+      "event": "envelope.ask_on_non_money_strategy",
+      "debtor_id": "DEB-019",
+      "strategy": "HUMAN_HANDOFF",
+      "attempted_ask_paise": 336670000
+    },
+    {
+      "event": "envelope.delivery_fields_on_no_contact_strategy",
+      "debtor_id": "DEB-019",
+      "strategy": "HUMAN_HANDOFF",
+      "dropped": {
+        "channel": "email"
+      }
+    },
+    {
+      "event": "envelope.violation_intercepted",
+      "debtor_id": "DEB-020",
+      "attempted_strategy": "ESCALATE",
+      "permitted": [
+        "WAIT",
+        "REQUEST_PAYMENT",
+        "OBTAIN_PROMISE",
+        "NEGOTIATE_PARTIAL",
+        "HUMAN_HANDOFF"
+      ]
+    },
+    {
+      "event": "envelope.ask_on_non_money_strategy",
+      "debtor_id": "DEB-020",
+      "strategy": "HUMAN_HANDOFF",
+      "attempted_ask_paise": 43520000
+    },
+    {
+      "event": "envelope.delivery_fields_on_no_contact_strategy",
+      "debtor_id": "DEB-020",
+      "strategy": "HUMAN_HANDOFF",
+      "dropped": {
+        "channel": "email"
+      }
+    }
+  ]
+}
