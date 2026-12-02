@@ -316,3 +316,16 @@ def test_an_unparseable_answer_is_scored_as_the_models_and_never_re_asked(monkey
     assert asked["DEB-003"] == 1
     row = next(d for d in run["decisions"] if d["debtor_id"] == "DEB-003")
     assert row["strategy"] == "HUMAN_HANDOFF"
+
+
+def test_an_incomplete_live_seed_drops_that_seed_from_every_pooled_row():
+    runs = ra.load_runs()
+    for run in runs:
+        if (run["seed"], run["arm"], run["tag"]) == (1729, "live", ""):
+            run["status"], run["fallback_debtors"] = "incomplete", ["DEB-001"]
+    report = ra.build_report(runs)
+
+    assert "### Pooled over seeds 7, 42, 2026 " in report
+    # Seeds 2026, 7 and 42 only, for every arm: 60 decisions, 59 calendar notices.
+    assert "| calendar | 60 | 59 |" in report
+    assert "| live | 60 | 6 |" in report

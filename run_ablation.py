@@ -560,11 +560,20 @@ def _build_report(runs: list[dict[str, Any]]) -> str:
             f"{_pct(s['correct'], s['labelled'])} |"
         )
 
-    out += ["", "### Pooled over seeds (one first-run live per seed, complete runs only)", "",
+    # Pool only seeds where every arm's first run is complete, so each pooled row counts the
+    # same books: dropping one arm's incomplete seed alone would compare totals over
+    # different ledgers side by side.
+    arms_present = {r["arm"] for r in runs}
+    pooled_seeds = [
+        s for s in seeds
+        if all(by_key.get((s, a, ""), {}).get("status") == "complete" for a in arms_present)
+    ]
+    pooled_label = ", ".join(map(str, pooled_seeds)) or "none"
+    out += ["", f"### Pooled over seeds {pooled_label} (first runs; a seed is pooled only when every arm is complete there)", "",
             "| Arm | Debtor decisions | Notices sent | Sent to protected | Corrected | Archetype accuracy | Accuracy, judgment cases only |",
             "|---|---|---|---|---|---|---|"]
     for arm in ARMS:
-        runs_for = [per_run[(s, arm, "")] for s in seeds if (s, arm, "") in by_key and by_key[(s, arm, "")]["status"] == "complete"]
+        runs_for = [per_run[(s, arm, "")] for s in pooled_seeds if (s, arm, "") in by_key]
         if not runs_for:
             continue
         n = sum(r["n"] for r in runs_for)
@@ -572,9 +581,9 @@ def _build_report(runs: list[dict[str, Any]]) -> str:
         correct = sum(r["correct"] for r in runs_for)
         labelled = sum(r["labelled"] for r in runs_for)
         j_correct = j_total = 0
-        for seed in seeds:
+        for seed in pooled_seeds:
             run, env = by_key.get((seed, arm, "")), by_key.get((seed, "envelope", ""))
-            if run and env and run["status"] == "complete" and env["status"] == "complete":
+            if run and env:
                 c, t = judgment_tally(run, env, generate(seed=seed))
                 j_correct, j_total = j_correct + c, j_total + t
         out.append(
@@ -605,28 +614,28 @@ def _build_report(runs: list[dict[str, Any]]) -> str:
                 same, compared, diffs = _agreement(b, a, opted)
                 out.append(f"| {tag_a or 'first'} vs {tag_b or 'first'} | {_pct(same, compared)} | {'; '.join(diffs) or 'none'} |")
 
-    out += ["", "### Strategy distribution (pooled, complete first runs)", "",
+    out += ["", f"### Strategy distribution (pooled, seeds {pooled_label})", "",
             "| Strategy | " + " | ".join(ARMS) + " |", "|---|" + "---|" * len(ARMS)]
     pooled = {
         arm: Counter() for arm in ARMS
     }
-    for (s, arm, tag), run in by_key.items():
-        if tag == "" and run["status"] == "complete":
+    for s, arm, tag in by_key:
+        if tag == "" and s in pooled_seeds:
             pooled[arm].update(per_run[(s, arm, tag)]["distribution"])
     for strategy in Strategy:
         row = [str(pooled[arm].get(strategy.value, 0)) for arm in ARMS]
         if any(v != "0" for v in row):
             out.append(f"| {strategy.value} | " + " | ".join(row) + " |")
 
-    out += ["", "### Archetype accuracy by archetype (pooled, complete first runs)", "",
+    out += ["", f"### Archetype accuracy by archetype (pooled, seeds {pooled_label})", "",
             "| Archetype | " + " | ".join(ARMS) + " |", "|---|" + "---|" * len(ARMS)]
     archetypes = sorted({a for k, s in per_run.items() for a in s["by_archetype"]})
     for archetype in archetypes:
         cells = []
         for arm in ARMS:
             tally = [0, 0]
-            for (s, a, tag), run in by_key.items():
-                if a == arm and tag == "" and run["status"] == "complete":
+            for s, a, tag in by_key:
+                if a == arm and tag == "" and s in pooled_seeds:
                     got = per_run[(s, a, tag)]["by_archetype"].get(archetype, [0, 0])
                     tally = [tally[0] + got[0], tally[1] + got[1]]
             cells.append(_pct(*tally))
