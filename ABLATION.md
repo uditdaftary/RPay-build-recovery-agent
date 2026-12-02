@@ -322,7 +322,12 @@ claimed. Small n: four seeds and 75 model-reachable decisions, and notice counts
 3 across three runs at one seed (not a clean same-model measure, see the variance section),
 so a one-or-two debtor difference between arms cannot be told apart from noise. One model family,
 and in practice one lite-tier model, because of the free-tier quota. Labels
-are the project's own authored archetypes, not an independent standard, and the reliable
+are the project's own authored archetypes, not an independent standard. They are not hidden
+ground truth either: the harness has no hidden archetype labels, and `archetype_for` computes
+each one from fields the model also sees (invoice states, `opted_out`, the promise record,
+`avg_days_late`, the merchant's MSMED eligibility). No metric reads the hidden
+`BehaviourParams`. So archetype accuracy measures agreement with a rule over the model's own
+inputs, which is why the stand-in, built on the same rules, scores 56 of 56. The reliable
 late payer label is arguable for accounts 40 to 95 days overdue. Precedence between labels
 is a choice: a dispute account that also holds a TDS invoice is labelled dispute, so routing
 it to reconciliation scores as wrong. The stand-in has no `ESCALATE` branch, so its notice
