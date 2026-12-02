@@ -33,6 +33,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+import httpx
 from google.genai import errors
 
 from app import audit, llm
@@ -231,6 +232,11 @@ def paced_model_calls(
             stats["attempts"] += 1
             try:
                 response = models_generate(*args, **kwargs)
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                # llm.complete fails over on these too; they are failures, not 429s.
+                stats["failures"][f"{model}:{type(exc).__name__}"] += 1
+                state["consecutive_429"] = 0
+                raise
             except errors.APIError as exc:
                 stats["failures"][f"{model}:{getattr(exc, 'code', None)}"] += 1
                 if getattr(exc, "code", None) != 429:
@@ -252,7 +258,11 @@ def paced_model_calls(
                 time.sleep(delay)
                 continue
             state["consecutive_429"] = 0
-            stats["served_by"][model] += 1
+            # llm.complete fails over on an empty body, so only a non-empty one is an answer.
+            if (getattr(response, "text", None) or "").strip():
+                stats["served_by"][model] += 1
+            else:
+                stats["failures"][f"{model}:empty_response"] += 1
             return response
         raise AssertionError("unreachable: the loop returns or raises")  # pragma: no cover
 

@@ -12,6 +12,7 @@ import contextlib
 from collections import Counter
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from google.genai import errors
 
@@ -104,11 +105,11 @@ class _FakeModels:
         self.failures = failures
         self.calls = 0
 
-    def generate_content(self, **_kwargs: object) -> str:
+    def generate_content(self, **_kwargs: object) -> SimpleNamespace:
         self.calls += 1
         if self.failures:
             raise self.failures.pop(0)
-        return "ok"
+        return SimpleNamespace(text="ok")
 
 
 def _api_429(message: str = "rate") -> errors.APIError:
@@ -122,7 +123,7 @@ def test_rate_limits_back_off_and_every_attempt_is_counted(monkeypatch):
     monkeypatch.setattr(ra.time, "sleep", sleeps.append)
 
     with ra.paced_model_calls(min_interval_s=0, base_backoff_s=1) as stats:
-        assert fake.generate_content(model="m1") == "ok"
+        assert fake.generate_content(model="m1").text == "ok"
 
     assert (stats["attempts"], stats["rate_limit_retries"]) == (3, 2)
     assert stats["served_by"] == {"m1": 1}
@@ -157,7 +158,7 @@ def test_a_model_with_its_daily_quota_spent_is_skipped_not_re_asked(monkeypatch)
         for _ in range(3):
             with pytest.raises(errors.APIError):
                 fake.generate_content(model="m1")
-        assert fake.generate_content(model="m2") == "ok"
+        assert fake.generate_content(model="m2").text == "ok"
 
     assert fake.calls == 2  # m1 once, then m2; the two later m1 calls never left the machine
     assert stats["attempts"] == 2
@@ -329,3 +330,36 @@ def test_an_incomplete_live_seed_drops_that_seed_from_every_pooled_row():
     # Seeds 2026, 7 and 42 only, for every arm: 60 decisions, 59 calendar notices.
     assert "| calendar | 60 | 59 |" in report
     assert "| live | 60 | 6 |" in report
+
+
+def test_an_empty_body_is_a_failure_and_a_timeout_is_recorded_and_resets_the_streak(monkeypatch):
+    class _Models:
+        def __init__(self) -> None:
+            self.queue: list[object] = [
+                _api_429(), _api_429(), _api_429(), _api_429(),  # one call ending in 429
+                httpx.ReadTimeout("slow"),
+                _api_429(), _api_429(), _api_429(), _api_429(),  # another, after the reset
+                SimpleNamespace(text=""),
+            ]
+
+        def generate_content(self, **_kwargs: object) -> object:
+            item = self.queue.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            return item
+
+    fake = _Models()
+    monkeypatch.setattr(llm, "_get_client", lambda: SimpleNamespace(models=fake))
+    monkeypatch.setattr(ra.time, "sleep", lambda _s: None)
+
+    with ra.paced_model_calls(min_interval_s=0, breaker_after=2) as stats:
+        with pytest.raises(errors.APIError):
+            fake.generate_content(model="m1")
+        with pytest.raises(httpx.ReadTimeout):
+            fake.generate_content(model="m1")
+        with pytest.raises(errors.APIError):
+            fake.generate_content(model="m1")
+        fake.generate_content(model="m1")  # the timeout reset the streak, so no breaker here
+
+    assert stats["served_by"] == {}
+    assert stats["failures"] == {"m1:429": 8, "m1:ReadTimeout": 1, "m1:empty_response": 1}
