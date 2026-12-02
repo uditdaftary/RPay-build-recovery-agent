@@ -315,6 +315,14 @@ chase is the model's contribution.
   on a model whose daily quota was gone. After the runs, the retry pass was made to inherit
   the main pass's spent set and to be skipped when the 429 breaker has tripped (#19). Both
   changes only remove rejected requests; no saved run was re-run.
+- **In-place retry on a per-minute 429.** The live arm's request wrapper retries a
+  per-minute 429 on the same model, up to three times with 10, 20 and 40 s backoff, before
+  `llm.complete` fails over. The `--live-llm` path makes one attempt per model and fails
+  over at once, so under rate limiting the two can be served by different models. The
+  design budgeted these retries as calls but did not flag the policy difference. It
+  happened once across all live runs (`rate_limit_retries` is 1 in the first seed-2026 run,
+  0 elsewhere). After the runs, the 429 breaker was changed to count one 429 per model call
+  rather than one per retry (#23); it never tripped in any saved run.
 - **Serving model.** Not a deviation in the code, but in the premise: see above.
 
 ## Limitations

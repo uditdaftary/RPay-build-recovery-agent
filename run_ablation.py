@@ -189,8 +189,11 @@ def paced_model_calls(
 ) -> Iterator[dict[str, Any]]:
     """Pace, back off and count every request the Gemini client sends.
 
-    Wraps `generate_content` rather than `llm.complete`, so the failover chain under test
-    is unchanged and each attempt, failovers and retries included, is counted as a call.
+    Wraps `generate_content` rather than `llm.complete`, so the chain order and failover
+    rules under test are unchanged and each attempt, failovers and retries included, is
+    counted as a call. One difference from production: `llm.complete` fails over at once on
+    a 429, while this wrapper first retries a per-minute 429 on the same model (ABLATION.md,
+    Deviations).
     A per-day 429 is not retried, since waiting cannot cure it, and that model is skipped
     for the rest of the run: the free tier allows 20 requests a day per model, so a spent
     model would otherwise cost a rejected request for every remaining debtor. After
