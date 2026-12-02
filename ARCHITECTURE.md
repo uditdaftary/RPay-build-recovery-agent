@@ -122,6 +122,7 @@ The deterministic policy envelope is the immutable safety harness of the recover
 - `RECONCILE`: Discrepancy resolution for Form 26AS TDS certificates or off-rail NEFT/RTGS UTR vouchers.
 - `REQUEST_PAYMENT`: Direct, collaborative, or firm commercial payment request.
 - `OBTAIN_PROMISE`: Requesting a structured Promise-to-Pay (PTP) commitment date.
+- `NEGOTIATE_PARTIAL`: A settlement or part-payment ask within the concession band. Excluded when the balance is under the negotiation floor and nothing has been partly paid.
 - `RESOLVE_DISPUTE`: Triage and documentation gathering for contested invoices.
 - `ESCALATE`: Formal legal/statutory notification citing MSMED Section 15/16 and Section 43B(h).
 - `HUMAN_HANDOFF`: Escalation to human credit/legal teams for complex multi-invoice or high-risk accounts.
