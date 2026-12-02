@@ -20,6 +20,7 @@ from app import llm
 from app.baseline import run_baseline_batch
 from app.envelope import Strategy
 from app.ledger import generate
+from run_experiment import _deterministic_mock_llm, _extract_json_section
 
 
 def _captured_run() -> dict:
@@ -69,16 +70,11 @@ def test_envelope_arm_needs_no_model_and_never_escalates_what_the_envelope_forbi
     assert any(e["event"] == "envelope.violation_intercepted" for e in run["events"])
 
 
-def test_a_dead_quota_is_marked_incomplete_and_excluded_from_the_report(monkeypatch):
+def test_a_dead_quota_is_marked_incomplete_and_excluded_from_the_report(monkeypatch, unpaced):
     def quota_gone(*_args, **_kwargs):
         raise RuntimeError("429 RESOURCE_EXHAUSTED PerDay")
 
-    @contextlib.contextmanager
-    def no_pacing():
-        yield {"attempts": 0, "served_by": Counter(), "rate_limit_retries": 0, "breaker_tripped": False}
-
     monkeypatch.setattr(llm, "complete", quota_gone)
-    monkeypatch.setattr(ra, "paced_model_calls", no_pacing)
     run = ra.run_arm("live", 42)
 
     assert run["status"] == "incomplete"
@@ -139,11 +135,80 @@ def test_a_per_day_quota_is_not_retried_and_repeated_429s_trip_the_breaker(monke
     monkeypatch.setattr(ra.time, "sleep", lambda _s: None)
 
     with ra.paced_model_calls(min_interval_s=0, breaker_after=3) as stats:
+        for model in ("m1", "m2", "m3"):
+            with pytest.raises(errors.APIError):
+                fake.generate_content(model=model)
+        assert fake.calls == 3  # one attempt each: no backoff on a per-day limit
+        with pytest.raises(ra.QuotaBreaker):
+            fake.generate_content(model="m4")
+        assert fake.calls == 3  # the breaker answers without calling the model
+    assert stats["breaker_tripped"] is True
+
+
+def test_a_model_with_its_daily_quota_spent_is_skipped_not_re_asked(monkeypatch):
+    spent = errors.APIError(
+        429, {"error": {"message": "Generate content requests per day limit exceeded on Free Tier"}}
+    )
+    fake = _FakeModels([spent])
+    monkeypatch.setattr(llm, "_get_client", lambda: SimpleNamespace(models=fake))
+    monkeypatch.setattr(ra.time, "sleep", lambda _s: None)
+
+    with ra.paced_model_calls(min_interval_s=0) as stats:
         for _ in range(3):
             with pytest.raises(errors.APIError):
                 fake.generate_content(model="m1")
-        assert fake.calls == 3  # one attempt each: no backoff on a per-day limit
-        with pytest.raises(ra.QuotaBreaker):
-            fake.generate_content(model="m1")
-        assert fake.calls == 3  # the breaker answers without calling the model
-    assert stats["breaker_tripped"] is True
+        assert fake.generate_content(model="m2") == "ok"
+
+    assert fake.calls == 2  # m1 once, then m2; the two later m1 calls never left the machine
+    assert stats["attempts"] == 2
+    assert stats["spent_models"] == ["m1"]
+
+
+def _flaky_model(failing_debtor: str, failures: int):
+    """The strategist's `complete`: the offline stand-in, except one debtor's call fails."""
+    left = {"n": failures}
+
+    def complete(prompt: str, **kwargs: object) -> str:
+        debtor_id = _extract_json_section(prompt, "DEBTOR PROFILE:")["debtor_id"]
+        if debtor_id == failing_debtor and left["n"] > 0:
+            left["n"] -= 1
+            raise RuntimeError("503 UNAVAILABLE")
+        return _deterministic_mock_llm(prompt, **kwargs)
+
+    return complete
+
+
+@pytest.fixture
+def unpaced(monkeypatch):
+    @contextlib.contextmanager
+    def no_pacing():
+        yield {
+            "attempts": 0,
+            "served_by": Counter(),
+            "rate_limit_retries": 0,
+            "breaker_tripped": False,
+            "spent_models": [],
+            "failures": Counter(),
+        }
+
+    monkeypatch.setattr(ra, "paced_model_calls", no_pacing)
+
+
+def test_a_failed_call_is_retried_and_only_that_debtors_row_changes(monkeypatch, unpaced):
+    monkeypatch.setattr(llm, "complete", _flaky_model("DEB-003", failures=1))
+    run = ra.run_arm("live", 42)
+
+    assert run["status"] == "complete"
+    assert (run["fallback_debtors"], run["retried_debtors"]) == ([], ["DEB-003"])
+    row = next(d for d in run["decisions"] if d["debtor_id"] == "DEB-003")
+    assert row["confidence"] > 0.0  # a real answer, not the HUMAN_HANDOFF fallback
+    assert sum(1 for d in run["decisions"] if d["debtor_id"] == "DEB-003") == 1
+
+
+def test_a_debtor_the_retry_cannot_answer_keeps_the_run_incomplete(monkeypatch, unpaced):
+    monkeypatch.setattr(llm, "complete", _flaky_model("DEB-003", failures=99))
+    run = ra.run_arm("live", 42)
+
+    assert (run["status"], run["fallback_debtors"], run["retried_debtors"]) == ("incomplete", ["DEB-003"], [])
+    row = next(d for d in run["decisions"] if d["debtor_id"] == "DEB-003")
+    assert row["confidence"] == 0.0

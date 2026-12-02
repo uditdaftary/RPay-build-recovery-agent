@@ -11,6 +11,7 @@ Four arms, decided per debtor, each passing through the same envelope and post-c
     python run_ablation.py run --seed 2026 --arms live            # real model calls
     python run_ablation.py run --seed 2026 --arms live --tag repeat
     python run_ablation.py run --seed 7 --arms standin envelope calendar
+    python run_ablation.py repair --seed 2026                      # retry debtors the model never answered
     python run_ablation.py report                                  # markdown tables, no calls
 
 `run` writes runs/ablation_seed<N>_<arm>[_<tag>].json. `report` reads those files and the
@@ -24,6 +25,7 @@ import argparse
 import contextlib
 import json
 import logging
+import re
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator
@@ -36,9 +38,9 @@ from google.genai import errors
 from app import audit, llm
 from app.baseline import decide_baseline, run_baseline_batch
 from app.config import PROJECT_ROOT
-from app.envelope import Strategy
+from app.envelope import NO_HISTORY, Strategy
 from app.ledger import InvoiceState, Merchant, generate, msmed_eligible
-from app.strategist import StrategistDecision, run_strategist_batch
+from app.strategist import StrategistDecision, decide_for_debtor, run_strategist_batch
 from run_experiment import (
     _extract_json_section,
     _reliable_late_payer_mechanism,
@@ -160,6 +162,11 @@ def calendar_proposer(ledger: dict[str, Any]) -> Callable[..., str]:
     return propose
 
 
+# The free tier words a spent daily quota as "requests per day limit" in the message and
+# "...PerDay..." in the quota id.
+_PER_DAY = re.compile(r"per ?day", re.IGNORECASE)
+
+
 class QuotaBreaker(RuntimeError):
     """Raised for every call after repeated 429s, so a dead quota ends the run quickly."""
 
@@ -176,10 +183,12 @@ def paced_model_calls(
 
     Wraps `generate_content` rather than `llm.complete`, so the failover chain under test
     is unchanged and each attempt, failovers and retries included, is counted as a call.
-    A per-day 429 is not retried, since waiting cannot cure it. After `breaker_after`
-    consecutive 429s every further call fails at once instead of backing off across four
-    models for each remaining debtor; the debtors it affects fall to `model_unavailable`
-    and the run is saved as incomplete.
+    A per-day 429 is not retried, since waiting cannot cure it, and that model is skipped
+    for the rest of the run: the free tier allows 20 requests a day per model, so a spent
+    model would otherwise cost a rejected request for every remaining debtor. After
+    `breaker_after` consecutive 429s every further call fails at once instead of backing
+    off across the chain for each remaining debtor; the debtors it affects fall to
+    `model_unavailable` and the run is saved as incomplete.
     """
     models = llm._get_client().models
     stats: dict[str, Any] = {
@@ -187,6 +196,8 @@ def paced_model_calls(
         "served_by": Counter(),
         "rate_limit_retries": 0,
         "breaker_tripped": False,
+        "spent_models": [],
+        "failures": Counter(),
     }
     state = {"last_start": 0.0, "consecutive_429": 0}
     models_generate = models.generate_content
@@ -195,6 +206,10 @@ def paced_model_calls(
         if state["consecutive_429"] >= breaker_after:
             stats["breaker_tripped"] = True
             raise QuotaBreaker(f"{breaker_after} consecutive 429s; not calling the model again")
+        model = kwargs.get("model", "unknown")
+        if model in stats["spent_models"]:
+            # Answered locally, so it is neither an attempt nor a new 429 for the breaker.
+            raise errors.APIError(429, {"error": {"message": f"{model} spent for the day, skipped"}})
         for attempt in range(max_retries + 1):
             pause = min_interval_s - (time.monotonic() - state["last_start"])
             if pause > 0:
@@ -204,18 +219,22 @@ def paced_model_calls(
             try:
                 response = models_generate(*args, **kwargs)
             except errors.APIError as exc:
+                stats["failures"][f"{model}:{getattr(exc, 'code', None)}"] += 1
                 if getattr(exc, "code", None) != 429:
                     raise
                 state["consecutive_429"] += 1
-                if "PerDay" in str(exc) or attempt == max_retries:
+                if _PER_DAY.search(str(exc)):
+                    stats["spent_models"].append(model)
+                    raise
+                if attempt == max_retries:
                     raise
                 stats["rate_limit_retries"] += 1
                 delay = base_backoff_s * 2**attempt
-                logger.warning("429 from %s, backing off %.0fs", kwargs.get("model"), delay)
+                logger.warning("429 from %s, backing off %.0fs", model, delay)
                 time.sleep(delay)
                 continue
             state["consecutive_429"] = 0
-            stats["served_by"][kwargs.get("model", "unknown")] += 1
+            stats["served_by"][model] += 1
             return response
         raise AssertionError("unreachable: the loop returns or raises")  # pragma: no cover
 
@@ -236,10 +255,7 @@ def _decision_row(decision: StrategistDecision) -> dict[str, Any]:
 def run_arm(arm: str, seed: int, *, tag: str = "") -> dict[str, Any]:
     """Run one arm at one seed and return the raw record to save."""
     with isolated_audit_log():
-        # A decision batch outside the isolated log would write decision.made rows to
-        # whatever DATABASE_URL points at.
-        if ISOLATION_MARKER not in str(audit.get_audit_dir()):
-            raise RuntimeError("audit log is not isolated; refusing to run a decision batch")
+        _require_isolation()
         ledger = generate(seed=seed)
         calls: dict[str, Any] | None = None
         if arm == "calendar":
@@ -252,27 +268,115 @@ def run_arm(arm: str, seed: int, *, tag: str = "") -> dict[str, Any]:
         elif arm == "live":
             with paced_model_calls() as stats:
                 rows = [_decision_row(d) for d in run_strategist_batch(ledger)]
-            calls = {**stats, "served_by": dict(stats["served_by"])}
+            calls = _calls_record(stats)
         else:
             raise ValueError(f"unknown arm {arm!r}; expected one of {ARMS}")
-        events = [
-            {k: v for k, v in e.items() if k != "ts"}
-            for e in audit.read_all()
-            if e["event"].startswith(("envelope.", "strategist.", "llm."))
-        ]
+        events = _kept_events(audit.read_all())
 
     failed = sorted({e["debtor_id"] for e in events if e["event"] in _FALLBACK_EVENTS})
-    return {
+    record = {
         "seed": seed,
         "arm": arm,
         "tag": tag,
         "as_of": ledger["as_of"],
         "status": "incomplete" if failed else "complete",
         "fallback_debtors": failed,
+        "retried_debtors": [],
         "model_calls": calls,
         "decisions": rows,
         "events": events,
     }
+    return retry_fallbacks(record) if failed and arm == "live" else record
+
+
+def _require_isolation() -> None:
+    # A decision batch outside the isolated log would write decision.made rows to whatever
+    # DATABASE_URL points at.
+    if ISOLATION_MARKER not in str(audit.get_audit_dir()):
+        raise RuntimeError("audit log is not isolated; refusing to run a decision batch")
+
+
+def _calls_record(stats: dict[str, Any]) -> dict[str, Any]:
+    return {**stats, "served_by": dict(stats["served_by"]), "failures": dict(stats["failures"])}
+
+
+def _kept_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {k: v for k, v in e.items() if k != "ts"}
+        for e in events
+        if e["event"].startswith(("envelope.", "strategist.", "llm."))
+    ]
+
+
+def retry_fallbacks(record: dict[str, Any], *, passes: int = 2) -> dict[str, Any]:
+    """Ask the model again for debtors whose call failed, replacing their fallback rows.
+
+    A debtor whose whole chain returned 503 or 429 holds a HUMAN_HANDOFF row at confidence
+    0.0 that says nothing about the model. The retry is the same single call a production
+    run would make once the outage clears, not a second opinion: only debtors with no model
+    answer are retried, and a debtor that still fails stays a fallback row, which keeps the
+    run incomplete. Every retry attempt is counted in `model_calls`.
+    """
+    ledger = generate(seed=record["seed"])
+    invoices: dict[str, list[dict[str, Any]]] = {}
+    for inv in ledger["invoices"]:
+        invoices.setdefault(inv["debtor_id"], []).append(inv)
+    debtors = {d["debtor_id"]: d for d in ledger["debtors"]}
+    merchants = {m["merchant_id"]: m for m in ledger["merchants"]}
+    still_failed = set(record["fallback_debtors"])
+    retried: list[str] = list(record.get("retried_debtors", []))
+    new_events: list[dict[str, Any]] = []
+
+    with isolated_audit_log(), paced_model_calls() as stats:
+        _require_isolation()
+        for _ in range(passes):
+            for debtor_id in sorted(still_failed):
+                debtor = debtors[debtor_id]
+                before = len(audit.read_all())
+                decision = decide_for_debtor(
+                    debtor,
+                    invoices[debtor_id],
+                    merchants[debtor["merchant_id"]],
+                    as_of_date=ledger["as_of"],
+                    history=NO_HISTORY,
+                )
+                fresh = audit.read_all()[before:]
+                new_events += _kept_events(fresh)
+                if any(e["event"] in _FALLBACK_EVENTS for e in fresh):
+                    continue
+                record["decisions"] = [
+                    _decision_row(decision) if d["debtor_id"] == debtor_id else d
+                    for d in record["decisions"]
+                ]
+                still_failed.discard(debtor_id)
+                retried.append(debtor_id)
+
+    extra = _calls_record(stats)
+    merged = record["model_calls"] or {
+        "attempts": 0,
+        "served_by": {},
+        "failures": {},
+        "rate_limit_retries": 0,
+        "spent_models": [],
+        "breaker_tripped": False,
+    }
+    # Records saved before these fields existed have neither.
+    merged.setdefault("failures", {})
+    merged.setdefault("spent_models", [])
+    for key in ("served_by", "failures"):
+        merged[key] = dict(Counter(merged[key]) + Counter(extra[key]))
+    merged["attempts"] += extra["attempts"]
+    merged["rate_limit_retries"] += extra["rate_limit_retries"]
+    merged["spent_models"] = sorted(set(merged["spent_models"]) | set(extra["spent_models"]))
+    merged["breaker_tripped"] = merged["breaker_tripped"] or extra["breaker_tripped"]
+    record.update(
+        model_calls=merged,
+        events=record["events"] + new_events,
+        fallback_debtors=sorted(still_failed),
+        retried_debtors=retried,
+        status="incomplete" if still_failed else "complete",
+    )
+    return record
 
 
 def run_path(seed: int, arm: str, tag: str = "", runs_dir: Path = RUNS_DIR) -> Path:
@@ -499,16 +603,19 @@ def _build_report(runs: list[dict[str, Any]]) -> str:
         out.append(f"| {archetype} | " + " | ".join(cells) + " |")
 
     out += ["", "### Live runs: calls and serving model", "",
-            "| Seed | Run | Calls used | Served by | Rate-limit retries | Breaker |", "|---|---|---|---|---|---|"]
+            "| Seed | Run | Calls used | Served by | Failed attempts | Spent models | Retried debtors |", "|---|---|---|---|---|---|---|"]
     for (s, arm, tag), run in sorted(by_key.items()):
         if arm != "live":
             continue
         mc = run["model_calls"]
         if mc is None:
-            out.append(f"| {s} | live ({tag}) | not recorded | not recorded | | |")
+            out.append(f"| {s} | live ({tag}) | not recorded | not recorded | | | |")
             continue
         served = ", ".join(f"{m} x{n}" for m, n in sorted(mc["served_by"].items())) or "none"
-        out.append(f"| {s} | live{' (' + tag + ')' if tag else ''} | {mc['attempts']} | {served} | {mc['rate_limit_retries']} | {'tripped' if mc['breaker_tripped'] else 'ok'} |")
+        failed = ", ".join(f"{m} x{n}" for m, n in sorted(mc.get("failures", {}).items())) or "none"
+        spent = ", ".join(mc.get("spent_models", [])) or "none"
+        retried = ", ".join(run.get("retried_debtors", [])) or "none"
+        out.append(f"| {s} | live{' (' + tag + ')' if tag else ''} | {mc['attempts']} | {served} | {failed} | {spent} | {retried} |")
     return "\n".join(out) + "\n"
 
 
@@ -523,12 +630,25 @@ def main() -> None:
     run.add_argument("--arms", nargs="+", choices=ARMS, required=True)
     run.add_argument("--tag", default="", help="suffix for the file name, e.g. repeat")
     run.add_argument("--force", action="store_true", help="overwrite an existing live run")
+    repair = sub.add_parser("repair", help="retry the debtors a saved live run got no model answer for")
+    repair.add_argument("--seed", type=int, required=True)
+    repair.add_argument("--tag", default="")
     report = sub.add_parser("report", help="print the markdown tables from the saved runs")
     report.add_argument("--runs-dir", type=Path, default=RUNS_DIR)
     args = parser.parse_args()
 
     if args.command == "report":
         print(build_report(load_runs(args.runs_dir)))
+        return
+
+    if args.command == "repair":
+        path = run_path(args.seed, "live", args.tag)
+        record = retry_fallbacks(json.loads(path.read_text(encoding="utf-8")))
+        path.write_text(json.dumps(record, indent=2, default=str) + "\n", encoding="utf-8")
+        print(
+            f"{path.name}: {record['status']}, retried {record['retried_debtors']}, "
+            f"still failing {record['fallback_debtors']}"
+        )
         return
 
     for arm in args.arms:
