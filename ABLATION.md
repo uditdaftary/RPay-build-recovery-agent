@@ -124,7 +124,9 @@ debtors never do). The live arm ran 94 real model answers (150 requests sent).
 ### What served the live arm
 
 The live arm was not the primary model. The free tier allows 20 requests per day per model,
-and `gemini-3.6-flash` and `gemini-3.5-flash` were already spent when the runs started. Of 94
+and `gemini-3.6-flash` and `gemini-3.5-flash` were unavailable throughout. At the start of the
+first seed-2026 run they returned 504s and 503s (overloaded); from that run's eleventh answer
+on they returned per-day 429s (spent), and every later run found them spent. Of 94
 live answers, 93 came from `gemini-3.5-flash-lite` and 1 from `gemini-3.5-flash`. The config
 comments already warn that a lite model is materially weaker, and that any number produced
 while one was serving is provisional. Read every live figure here as Flash-Lite behaviour, not
@@ -224,8 +226,8 @@ models, which are then skipped for the rest of the run. The repeat used 26, the 
 three 503s (`gemini-3.1-flash-lite`, `gemini-3.5-flash-lite` and `gemini-flash-latest`) and
 the retry pass probing the two spent models again, because the retry pass did not inherit the
 main pass's spent set. That is fixed since (#19); the saved runs predate the fix. The first run at
-seed 2026 used 62, because it predates the skip: about 40 of its requests were rejected 429s
-and 503s. Two debtors got no model answer from the whole chain on the first pass, DEB-018 in
+seed 2026 used 62, because it predates the skip: about 40 of its requests were rejected 429s,
+503s and 504s. Two debtors got no model answer from the whole chain on the first pass, DEB-018 in
 that run and DEB-005 in the repeat, and were retried after the batch. A further 2 requests
 went into a one-off probe of the primary model's error text, outside the totals above.
 
@@ -258,8 +260,9 @@ Adds, beyond the envelope:
 
 - **Constructive routing the envelope cannot force.** The envelope bars money asks only when
   nothing is collectible. On TDS and off-rail accounts it still permits a notice, and the
-  calendar+envelope arm sends one 21 times to protected accounts. The live model routed 28 of
-  29 such accounts to reconciliation. This is the largest gap in the table.
+  calendar+envelope arm sends one 21 times, every one to an account holding a TDS or off-rail
+  invoice. The live model routed 28 of the 29 reconcile-labelled accounts (a TDS or off-rail
+  invoice and no dispute) to reconciliation. This is the largest gap in the table.
 - **A commercial chase where the envelope only removes the notice.** All 5 trader accounts
   got a payment or promise request. The envelope arm, with no judgment, puts them on `HUMAN_HANDOFF`.
 - **Notice restraint on open accounts.** It withheld 68 of the calendar's 78 notices, against
