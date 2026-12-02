@@ -216,6 +216,13 @@ def paced_model_calls(
     state = {"last_start": 0.0, "consecutive_429": 0}
     models_generate = models.generate_content
 
+    def count_429() -> None:
+        state["consecutive_429"] += 1
+        # Flagged when reached, not when a later call is refused: if the limit lands on the
+        # batch's last call there is no later call, and run_arm must still skip the retry.
+        if state["consecutive_429"] >= breaker_after:
+            stats["breaker_tripped"] = True
+
     def paced(*args: Any, **kwargs: Any) -> Any:
         if state["consecutive_429"] >= breaker_after:
             stats["breaker_tripped"] = True
@@ -246,11 +253,11 @@ def paced_model_calls(
                 # One count per model call, after its retries: counting each retry let two
                 # busy models trip the breaker before a healthy third was ever asked.
                 if _PER_DAY.search(str(exc)):
-                    state["consecutive_429"] += 1
+                    count_429()
                     stats["spent_models"].append(model)
                     raise
                 if attempt == max_retries:
-                    state["consecutive_429"] += 1
+                    count_429()
                     raise
                 stats["rate_limit_retries"] += 1
                 delay = base_backoff_s * 2**attempt

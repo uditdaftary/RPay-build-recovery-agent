@@ -363,3 +363,13 @@ def test_an_empty_body_is_a_failure_and_a_timeout_is_recorded_and_resets_the_str
 
     assert stats["served_by"] == {}
     assert stats["failures"] == {"m1:429": 8, "m1:ReadTimeout": 1, "m1:empty_response": 1}
+
+
+def test_the_breaker_is_flagged_when_its_limit_is_reached_not_on_a_later_call(monkeypatch):
+    fake = _FakeModels([_api_429("GenerateRequestsPerDayPerProjectPerModel")])
+    monkeypatch.setattr(llm, "_get_client", lambda: SimpleNamespace(models=fake))
+
+    with ra.paced_model_calls(min_interval_s=0, breaker_after=1) as stats, pytest.raises(errors.APIError):
+        fake.generate_content(model="m1")
+
+    assert stats["breaker_tripped"] is True  # so run_arm skips the retry pass
