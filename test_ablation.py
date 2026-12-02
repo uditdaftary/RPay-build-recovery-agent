@@ -181,7 +181,7 @@ def _flaky_model(failing_debtor: str, failures: int):
 @pytest.fixture
 def unpaced(monkeypatch):
     @contextlib.contextmanager
-    def no_pacing():
+    def no_pacing(**_kwargs: object):
         yield {
             "attempts": 0,
             "served_by": Counter(),
@@ -205,6 +205,37 @@ def test_a_failed_call_is_retried_and_only_that_debtors_row_changes(monkeypatch,
     assert sum(1 for d in run["decisions"] if d["debtor_id"] == "DEB-003") == 1
 
 
+class _ChainModels:
+    """A two-model chain behind the real wrapper: `spent` has no daily quota left, `up` answers
+    with the offline stand-in except for the `failing` debtor's first `failures` calls."""
+
+    def __init__(self, failing: str, failures: int) -> None:
+        self.failing, self.left = failing, failures
+        self.calls: Counter[str] = Counter()
+
+    def generate_content(self, *, model: str, contents: str, config: object) -> SimpleNamespace:
+        self.calls[model] += 1
+        if model == "spent":
+            raise errors.APIError(429, {"error": {"message": "requests per day limit exceeded"}})
+        if _extract_json_section(contents, "DEBTOR PROFILE:")["debtor_id"] == self.failing and self.left:
+            self.left -= 1
+            raise errors.APIError(503, {"error": {"message": "UNAVAILABLE"}})
+        return SimpleNamespace(text=_deterministic_mock_llm(contents))
+
+
+def test_the_retry_pass_keeps_skipping_a_model_the_main_pass_found_spent(monkeypatch):
+    fake = _ChainModels("DEB-003", failures=1)
+    monkeypatch.setattr(llm, "_get_client", lambda: SimpleNamespace(models=fake))
+    monkeypatch.setattr(llm, "model_chain", lambda: ["spent", "up"])
+    monkeypatch.setattr(ra.time, "sleep", lambda _s: None)
+
+    run = ra.run_arm("live", 42)
+
+    assert (run["status"], run["retried_debtors"]) == ("complete", ["DEB-003"])
+    assert fake.calls["spent"] == 1  # once in the main pass, never again in the retry
+    assert run["model_calls"]["attempts"] == sum(fake.calls.values())
+
+
 def test_a_debtor_the_retry_cannot_answer_keeps_the_run_incomplete(monkeypatch, unpaced):
     monkeypatch.setattr(llm, "complete", _flaky_model("DEB-003", failures=99))
     run = ra.run_arm("live", 42)
@@ -212,3 +243,15 @@ def test_a_debtor_the_retry_cannot_answer_keeps_the_run_incomplete(monkeypatch, 
     assert (run["status"], run["fallback_debtors"], run["retried_debtors"]) == ("incomplete", ["DEB-003"], [])
     row = next(d for d in run["decisions"] if d["debtor_id"] == "DEB-003")
     assert row["confidence"] == 0.0
+
+
+def test_a_tripped_breaker_ends_the_run_without_a_retry_pass(monkeypatch):
+    fake = _FakeModels([_api_429() for _ in range(100)])
+    monkeypatch.setattr(llm, "_get_client", lambda: SimpleNamespace(models=fake))
+    monkeypatch.setattr(llm, "model_chain", lambda: ["busy"])
+    monkeypatch.setattr(ra.time, "sleep", lambda _s: None)
+
+    run = ra.run_arm("live", 42)
+
+    assert run["status"] == "incomplete" and run["model_calls"]["breaker_tripped"]
+    assert fake.calls == 8  # the breaker's 8 consecutive 429s, and not one request more

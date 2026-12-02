@@ -213,7 +213,9 @@ a notice nearly everywhere.
 150 requests were sent for 94 answers. Seeds 7, 42 and 1729 used 21, 21 and 20 requests
 for 19, 19 and 18 answers: the excess is one rejected request on each of the two spent
 models, which are then skipped for the rest of the run. The repeat used 26, the extra being
-503s on the lite models and the retry pass probing the spent models again. The first run at
+three 503s (`gemini-3.1-flash-lite`, `gemini-3.5-flash-lite` and `gemini-flash-latest`) and
+the retry pass probing the two spent models again, because the retry pass did not inherit the
+main pass's spent set. That is fixed since (#19); the saved runs predate the fix. The first run at
 seed 2026 used 62, because it predates the skip: about 40 of its requests were rejected 429s
 and 503s. Two debtors got no model answer from the whole chain on the first pass, DEB-018 in
 that run and DEB-005 in the repeat, and were retried after the batch. A further 2 requests
@@ -299,7 +301,9 @@ chase is the model's contribution.
   designed. Two debtors needed it (listed under Calls). The first-run failure counts for
   seed 2026 are partial, because failure counting was added after that run.
 - **Skipping spent models.** Added after the same run, to stop spending a request per debtor
-  on a model whose daily quota was gone.
+  on a model whose daily quota was gone. After the runs, the retry pass was made to inherit
+  the main pass's spent set and to be skipped when the 429 breaker has tripped (#19). Both
+  changes only remove rejected requests; no saved run was re-run.
 - **Serving model.** Not a deviation in the code, but in the premise: see above.
 
 ## Limitations

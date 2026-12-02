@@ -178,6 +178,7 @@ def paced_model_calls(
     max_retries: int = 3,
     base_backoff_s: float = 10.0,
     breaker_after: int = 8,
+    spent_models: tuple[str, ...] = (),
 ) -> Iterator[dict[str, Any]]:
     """Pace, back off and count every request the Gemini client sends.
 
@@ -188,7 +189,8 @@ def paced_model_calls(
     model would otherwise cost a rejected request for every remaining debtor. After
     `breaker_after` consecutive 429s every further call fails at once instead of backing
     off across the chain for each remaining debtor; the debtors it affects fall to
-    `model_unavailable` and the run is saved as incomplete.
+    `model_unavailable` and the run is saved as incomplete. `spent_models` carries the
+    models an earlier pass of the same run found spent, so a retry pass does not re-ask them.
     """
     models = llm._get_client().models
     stats: dict[str, Any] = {
@@ -196,7 +198,7 @@ def paced_model_calls(
         "served_by": Counter(),
         "rate_limit_retries": 0,
         "breaker_tripped": False,
-        "spent_models": [],
+        "spent_models": list(spent_models),
         "failures": Counter(),
     }
     state = {"last_start": 0.0, "consecutive_429": 0}
@@ -286,7 +288,15 @@ def run_arm(arm: str, seed: int, *, tag: str = "") -> dict[str, Any]:
         "decisions": rows,
         "events": events,
     }
-    return retry_fallbacks(record) if failed and arm == "live" else record
+    if not failed or arm != "live":
+        return record
+    # A tripped breaker means the quota is gone; retrying now would only spend more requests.
+    # `repair` can retry later, from a fresh process, once the quota resets.
+    if calls is not None and calls["breaker_tripped"]:
+        return record
+    # The spent set is carried from the main pass, never read back from a saved record:
+    # `repair` may run after the daily quota has reset.
+    return retry_fallbacks(record, spent_models=tuple(calls["spent_models"]) if calls else ())
 
 
 def _require_isolation() -> None:
@@ -308,7 +318,9 @@ def _kept_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
-def retry_fallbacks(record: dict[str, Any], *, passes: int = 2) -> dict[str, Any]:
+def retry_fallbacks(
+    record: dict[str, Any], *, passes: int = 2, spent_models: tuple[str, ...] = ()
+) -> dict[str, Any]:
     """Ask the model again for debtors whose call failed, replacing their fallback rows.
 
     A debtor whose whole chain returned 503 or 429 holds a HUMAN_HANDOFF row at confidence
@@ -327,7 +339,7 @@ def retry_fallbacks(record: dict[str, Any], *, passes: int = 2) -> dict[str, Any
     retried: list[str] = list(record.get("retried_debtors", []))
     new_events: list[dict[str, Any]] = []
 
-    with isolated_audit_log(), paced_model_calls() as stats:
+    with isolated_audit_log(), paced_model_calls(spent_models=spent_models) as stats:
         _require_isolation()
         for _ in range(passes):
             for debtor_id in sorted(still_failed):
