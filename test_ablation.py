@@ -297,3 +297,22 @@ def test_the_report_from_the_saved_runs_reproduces_the_published_figures():
         "| 2026 | live (captured) | complete | 1 | 18 | 0 | 3/8 (1 envelope-guaranteed) |",
     ):
         assert row in report, row
+
+
+def test_an_unparseable_answer_is_scored_as_the_models_and_never_re_asked(monkeypatch, unpaced):
+    asked: Counter[str] = Counter()
+
+    def complete(prompt: str, **kwargs: object) -> str:
+        debtor_id = _extract_json_section(prompt, "DEBTOR PROFILE:")["debtor_id"]
+        asked[debtor_id] += 1
+        if debtor_id == "DEB-003":
+            return '{"strategy": "NOT_A_STRATEGY"}'
+        return _deterministic_mock_llm(prompt, **kwargs)
+
+    monkeypatch.setattr(llm, "complete", complete)
+    run = ra.run_arm("live", 42)
+
+    assert (run["status"], run["retried_debtors"], run["parse_failed_debtors"]) == ("complete", [], ["DEB-003"])
+    assert asked["DEB-003"] == 1
+    row = next(d for d in run["decisions"] if d["debtor_id"] == "DEB-003")
+    assert row["strategy"] == "HUMAN_HANDOFF"

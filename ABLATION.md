@@ -307,7 +307,10 @@ chase is the model's contribution.
   was added: debtors with no model answer are asked once more after the batch, up to two
   passes. A debtor that still has no answer keeps the run incomplete and excluded, as
   designed. Two debtors needed it (listed under Calls). The first-run failure counts for
-  seed 2026 are partial, because failure counting was added after that run.
+  seed 2026 are partial, because failure counting was added after that run. As run, the
+  retry also covered answers that did not parse; after the runs it was narrowed to calls
+  with no answer, and an unparsed answer is now scored as the model's decision and listed
+  per run (#24). No saved run has an unparsed answer, so no figure changes.
 - **Skipping spent models.** Added after the same run, to stop spending a request per debtor
   on a model whose daily quota was gone. After the runs, the retry pass was made to inherit
   the main pass's spent set and to be skipped when the 429 breaker has tripped (#19). Both

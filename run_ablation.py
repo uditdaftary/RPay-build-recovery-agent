@@ -61,10 +61,17 @@ ISOLATION_MARKER = "recovery-experiment-audit-"
 # action class sets it too. Gives 7 of 20 on the captured seed-2026 live run.
 CORRECTION_PREFIX = "Policy envelope"
 
-# The two ways a decision stops being the model's: the call failed, or its output did not
-# parse. Both land on HUMAN_HANDOFF and read like a real decision, so a run is judged
-# complete from these events and never from the decisions themselves.
-_FALLBACK_EVENTS = ("strategist.model_unavailable", "strategist.parse_failed")
+# A call that got no model answer: the whole chain failed and the row is a HUMAN_HANDOFF
+# fallback that reads like a real decision, so a run is judged complete from these events,
+# never from the decisions. An answer that did not parse is different: the model did answer,
+# production acts on the same fallback, so it is scored as the model's decision, reported
+# as `parse_failed_debtors`, and never re-asked. Re-asking it would be a second opinion.
+_NO_ANSWER_EVENT = "strategist.model_unavailable"
+_PARSE_FAILED_EVENT = "strategist.parse_failed"
+
+
+def _debtors_with(event: str, events: list[dict[str, Any]]) -> list[str]:
+    return sorted({e["debtor_id"] for e in events if e["event"] == event})
 
 
 # --- archetype labels --------------------------------------------------------------------
@@ -281,7 +288,7 @@ def run_arm(arm: str, seed: int, *, tag: str = "") -> dict[str, Any]:
             raise ValueError(f"unknown arm {arm!r}; expected one of {ARMS}")
         events = _kept_events(audit.read_all())
 
-    failed = sorted({e["debtor_id"] for e in events if e["event"] in _FALLBACK_EVENTS})
+    failed = _debtors_with(_NO_ANSWER_EVENT, events)
     record = {
         "seed": seed,
         "arm": arm,
@@ -289,6 +296,7 @@ def run_arm(arm: str, seed: int, *, tag: str = "") -> dict[str, Any]:
         "as_of": ledger["as_of"],
         "status": "incomplete" if failed else "complete",
         "fallback_debtors": failed,
+        "parse_failed_debtors": _debtors_with(_PARSE_FAILED_EVENT, events),
         "retried_debtors": [],
         "model_calls": calls,
         "decisions": rows,
@@ -360,7 +368,7 @@ def retry_fallbacks(
                 )
                 fresh = audit.read_all()[before:]
                 new_events += _kept_events(fresh)
-                if any(e["event"] in _FALLBACK_EVENTS for e in fresh):
+                if any(e["event"] == _NO_ANSWER_EVENT for e in fresh):
                     continue
                 record["decisions"] = [
                     _decision_row(decision) if d["debtor_id"] == debtor_id else d
@@ -391,6 +399,7 @@ def retry_fallbacks(
         model_calls=merged,
         events=record["events"] + new_events,
         fallback_debtors=sorted(still_failed),
+        parse_failed_debtors=_debtors_with(_PARSE_FAILED_EVENT, record["events"] + new_events),
         retried_debtors=retried,
         status="incomplete" if still_failed else "complete",
     )
@@ -621,19 +630,21 @@ def _build_report(runs: list[dict[str, Any]]) -> str:
         out.append(f"| {archetype} | " + " | ".join(cells) + " |")
 
     out += ["", "### Live runs: calls and serving model", "",
-            "| Seed | Run | Calls used | Served by | Failed attempts | Spent models | Retried debtors |", "|---|---|---|---|---|---|---|"]
+            "| Seed | Run | Calls used | Served by | Failed attempts | Spent models | Retried debtors | Unparsed answers |",
+            "|---|---|---|---|---|---|---|---|"]
     for (s, arm, tag), run in sorted(by_key.items()):
         if arm != "live":
             continue
         mc = run["model_calls"]
         if mc is None:
-            out.append(f"| {s} | live ({tag}) | not recorded | not recorded | | | |")
+            out.append(f"| {s} | live ({tag}) | not recorded | not recorded | | | | |")
             continue
         served = ", ".join(f"{m} x{n}" for m, n in sorted(mc["served_by"].items())) or "none"
         failed = ", ".join(f"{m} x{n}" for m, n in sorted(mc.get("failures", {}).items())) or "none"
         spent = ", ".join(mc.get("spent_models", [])) or "none"
         retried = ", ".join(run.get("retried_debtors", [])) or "none"
-        out.append(f"| {s} | live{' (' + tag + ')' if tag else ''} | {mc['attempts']} | {served} | {failed} | {spent} | {retried} |")
+        unparsed = ", ".join(run.get("parse_failed_debtors", [])) or "none"
+        out.append(f"| {s} | live{' (' + tag + ')' if tag else ''} | {mc['attempts']} | {served} | {failed} | {spent} | {retried} | {unparsed} |")
     return "\n".join(out) + "\n"
 
 
