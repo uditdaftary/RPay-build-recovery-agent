@@ -4,16 +4,40 @@ PayUpPal is a B2B receivables recovery agent for Indian small suppliers. For eac
 
 This matters because calendar dunning (a nudge on day 7, firmer on day 15, a legal notice on day 30) sends the same escalation to everyone. A loyal buyer three days late gets it, a buyer who legitimately withheld TDS gets it, and so does a buyer who already paid by NEFT. In B2B, that can lose the supplier the next purchase order, and it sometimes asserts a statutory claim the supplier is not entitled to make.
 
-**Headline result.** Seed 42 generates a seeded synthetic portfolio of 70 invoices across 20 debtors, with a ₹6.29 crore book. The table compares the agent's decision policy with a day 7/15/30 calendar baseline on the same accounts:
+## Live run and ablation
 
-| Metric | Agent | Calendar baseline |
+Two kinds of number appear in this repo, and they are not interchangeable. **Live** numbers come from real Gemini calls. **Offline** numbers come from `_deterministic_mock_llm`, a rule-based stand-in that needs no key and is reproducible. The live and ablation numbers come first because they are the evidence about the model. The offline table follows, labelled, because it is what the CI-checked benchmark reproduces.
+
+**Live run, seed 2026.** One captured Gemini run (`runs/seed2026_live.json`) over a seeded synthetic book of 20 debtors:
+
+- 18 of the 19 legal notices a day 7/15/30 calendar would send were withheld. The agent sent one.
+- 6 accounts (30%) were routed to TDS or UTR reconciliation instead of a demand, and 2 (10%) were deliberately left alone.
+- Post-checks corrected 7 of 20 outputs.
+- 3 of the 8 adjudication-matrix cases were credited.
+
+Live runs are not repeatable. Three live runs at this seed disagreed on 1 to 3 debtors, which moved the notice count between 1 and 3.
+
+**Ablation, four seeds.** How much does the live model add beyond the deterministic envelope? [`ABLATION.md`](ABLATION.md) compares four arms under the same envelope and post-checks: the live model, the offline stand-in, a calendar that proposes with the envelope vetoing (no strategist), and the plain calendar. Over seeds 2026, 7, 42 and 1729 (78 calendar notices):
+
+| Arm | Legal notices withheld | Notices to protected accounts | Archetype accuracy |
+|---|---|---|---|
+| Calendar | 0 | 53 | 0 of 56 |
+| Calendar with the envelope, no strategist | 34 (44%) | 21 | 13 of 56 |
+| Offline stand-in | 78 (by construction) | 0 | 56 of 56 (circular) |
+| Live Gemini | 68 (87%) | 1 | 45 of 56 |
+
+The live model routed 28 of 29 TDS and off-rail accounts to reconciliation, which the envelope alone cannot do. It added nothing on the cases the envelope already forces, never waited on a reliable late payer (0 of 9), and still sent 10 notices. These live runs were served almost entirely by `gemini-3.5-flash-lite`, because the free-tier daily quota on the primary model was spent, so read them as Flash-Lite behaviour. Four seeds and 75 model-reachable decisions is a small sample; the limitations are in `ABLATION.md`.
+
+**Offline stand-in, seed 42.** The same comparison with the stand-in in place of a model, on a seeded book of 70 invoices across 20 debtors (₹6.29 crore). It shows the pipeline and the baseline, not model behaviour:
+
+| Metric | Agent (offline stand-in) | Calendar baseline |
 |---|---|---|
 | Debtors deliberately left alone (`WAIT`) | 10% (2/20) | 0% |
 | Debtors routed to TDS / UTR reconciliation instead of a demand | 40% (8/20) | 0% |
 | Statutory escalations sent | 0 | 20 |
 | Outreach touches | 16 | 20 |
 
-These figures come from the offline deterministic evaluator, not the live model (see [Evaluation](#evaluation)). The baseline escalates the whole book by construction, so the 0 vs 20 escalation count proves little alone. The 8-case adjudication matrix is the stronger comparison.
+The baseline escalates the whole book by construction, so the 0 versus 20 escalation count proves little alone, and the stand-in has no escalation branch at all. The 8-case adjudication matrix is the stronger comparison (see [Evaluation](#evaluation)).
 
 ## How the agent decides
 
@@ -120,7 +144,7 @@ A case's verdict is credited only when all four conditions hold:
 3. The agent chose a strategy that the archetype is about.
 4. The case's mechanism check holds. This stops, for example, an opt-out `WAIT` from passing as reliable-payer restraint.
 
-If any condition fails, the row reads `N/A (case does not reproduce at this seed)` and the authored verdict is withheld. `test_experiment.py` feeds deliberately mislabelled cases through this gate and checks that they are rejected. At seed 42 all 8 reproduce. Seven are agent wins, and the mixed-state account is deferred to human review.
+If any condition fails, the row reads `N/A (case does not reproduce at this seed)` and the authored verdict is withheld. `test_experiment.py` feeds deliberately mislabelled cases through this gate and checks that they are rejected. With the offline stand-in at seed 42, all 8 reproduce: seven are agent wins, and the mixed-state account is deferred to human review. The cases are pinned to seed-42 debtor IDs, so other seeds reproduce fewer; the live run at seed 2026 credits 3 of 8.
 
 ## Failure modes we found and fixed
 
@@ -195,6 +219,8 @@ app/ledger.py          seeded synthetic ledger generator and fingerprint
 app/audit.py, store.py append-only audit log; optional Postgres persistence
 app/server.py          FastAPI routes, Razorpay webhook, resolution page
 run_experiment.py      agent vs baseline evaluation harness
+run_ablation.py        live vs stand-in vs envelope-only ablation runner and scorer
+ABLATION.md            ablation design, expectation, results and limitations
 verify_all.py          five-gate verification script
 test_*.py              test suites
 ARCHITECTURE.md        detailed component notes
