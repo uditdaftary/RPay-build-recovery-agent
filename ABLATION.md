@@ -126,7 +126,8 @@ debtors never do). The live arm ran 94 real model answers (150 requests sent).
 The live arm was not the primary model. The free tier allows 20 requests per day per model,
 and `gemini-3.6-flash` and `gemini-3.5-flash` were unavailable throughout. At the start of the
 first seed-2026 run they returned 504s and 503s (overloaded); from that run's eleventh answer
-on they returned per-day 429s (spent), and every later run found them spent. Of 94
+on they began returning 429s (that run kept no error text, so the per-day cause is inferred),
+and every later run recorded them as spent for the day. Of 94
 live answers, 93 came from `gemini-3.5-flash-lite` and 1 from `gemini-3.5-flash`. The config
 comments already warn that a lite model is materially weaker, and that any number produced
 while one was serving is provisional. Read every live figure here as Flash-Lite behaviour, not
