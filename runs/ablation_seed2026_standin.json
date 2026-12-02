@@ -1,0 +1,488 @@
+{
+  "seed": 2026,
+  "arm": "standin",
+  "tag": "",
+  "as_of": "2026-08-26",
+  "status": "complete",
+  "fallback_debtors": [],
+  "model_calls": null,
+  "decisions": [
+    {
+      "debtor_id": "DEB-001",
+      "debtor_name": "Acme Industries Pvt Ltd",
+      "strategy": "REQUEST_PAYMENT",
+      "channel": "email",
+      "language": "en",
+      "tone": "firm",
+      "ask_amount_paise": 523740000,
+      "deadline_requested": null,
+      "reasoning": "Invoice overdue for Acme Industries Pvt Ltd. Issuing standard digital recovery notice with Razorpay resolution link.",
+      "rejected_actions": [
+        {
+          "strategy": "WAIT",
+          "reason": "Past grace period terms"
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Standard recovery ladder first step"
+        }
+      ],
+      "confidence": 0.85,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-002",
+      "debtor_name": "Vertex Distributors",
+      "strategy": "RESOLVE_DISPUTE",
+      "channel": "email",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Invoice is under active dispute. Pausing payment chasing to triage objection claims and gather documentation.",
+      "rejected_actions": [
+        {
+          "strategy": "ESCALATE",
+          "reason": "Prohibited by envelope during open dispute"
+        },
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Cannot demand payment on disputed goods"
+        }
+      ],
+      "confidence": 0.92,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-003",
+      "debtor_name": "Sundaram Auto Components",
+      "strategy": "WAIT",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Debtor is a reliable late payer with high promise kept rate. Exercising restraint over automated noise.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Expected to settle naturally within habitual payment cycle"
+        }
+      ],
+      "confidence": 0.85,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-004",
+      "debtor_name": "Kaveri Textiles Pvt Ltd",
+      "strategy": "WAIT",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Debtor is a reliable late payer with high promise kept rate. Exercising restraint over automated noise.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Expected to settle naturally within habitual payment cycle"
+        }
+      ],
+      "confidence": 0.85,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-005",
+      "debtor_name": "Meridian Logistics",
+      "strategy": "RECONCILE",
+      "channel": "email",
+      "language": "en",
+      "tone": "collaborative",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Buyer legitimately deducted TDS and remitted balance. Requesting Form 26AS certificate rather than demanding shortfall.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "TDS/NEFT requires reconciliation not demand"
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Buyer paid in full net of statutory deductions / off-rail"
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-006",
+      "debtor_name": "Prakash Engineering Works",
+      "strategy": "RECONCILE",
+      "channel": "email",
+      "language": "en",
+      "tone": "collaborative",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Buyer remitted payment off-rail via NEFT. Reconciling bank statements against UTR reference.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "TDS/NEFT requires reconciliation not demand"
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Buyer paid in full net of statutory deductions / off-rail"
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-007",
+      "debtor_name": "Nova Retail Systems",
+      "strategy": "RECONCILE",
+      "channel": "email",
+      "language": "en",
+      "tone": "collaborative",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Buyer remitted payment off-rail via NEFT. Reconciling bank statements against UTR reference.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "TDS/NEFT requires reconciliation not demand"
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Buyer paid in full net of statutory deductions / off-rail"
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-008",
+      "debtor_name": "Girija Chemicals Pvt Ltd",
+      "strategy": "WAIT",
+      "channel": "none",
+      "language": "hinglish",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "debtor has permanently opted out of recovery communications",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "OBTAIN_PROMISE",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "NEGOTIATE_PARTIAL",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "RESOLVE_DISPUTE",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "RECONCILE",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "debtor has permanently opted out of recovery communications"
+        },
+        {
+          "strategy": "HUMAN_HANDOFF",
+          "reason": "debtor has permanently opted out of recovery communications"
+        }
+      ],
+      "confidence": 1.0,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-009",
+      "debtor_name": "Tandon Steel Traders",
+      "strategy": "HUMAN_HANDOFF",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Multi-invoice account with complex mixed states. Deferring to human credit specialist.",
+      "rejected_actions": [
+        {
+          "strategy": "ESCALATE",
+          "reason": "Requires high-touch commercial review"
+        }
+      ],
+      "confidence": 0.75,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-010",
+      "debtor_name": "Bluepeak Softworks",
+      "strategy": "REQUEST_PAYMENT",
+      "channel": "email",
+      "language": "en",
+      "tone": "firm",
+      "ask_amount_paise": 63080000,
+      "deadline_requested": null,
+      "reasoning": "Invoice overdue for Bluepeak Softworks. Issuing standard digital recovery notice with Razorpay resolution link.",
+      "rejected_actions": [
+        {
+          "strategy": "WAIT",
+          "reason": "Past grace period terms"
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Standard recovery ladder first step"
+        }
+      ],
+      "confidence": 0.85,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-011",
+      "debtor_name": "Rajshree Packaging",
+      "strategy": "HUMAN_HANDOFF",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Multi-invoice account with complex mixed states. Deferring to human credit specialist.",
+      "rejected_actions": [
+        {
+          "strategy": "ESCALATE",
+          "reason": "Requires high-touch commercial review"
+        }
+      ],
+      "confidence": 0.75,
+      "review_required": true,
+      "action_class": "REVIEW_REQUIRED"
+    },
+    {
+      "debtor_id": "DEB-012",
+      "debtor_name": "Everest Cold Chain",
+      "strategy": "RECONCILE",
+      "channel": "email",
+      "language": "en",
+      "tone": "collaborative",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Buyer legitimately deducted TDS and remitted balance. Requesting Form 26AS certificate rather than demanding shortfall.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "TDS/NEFT requires reconciliation not demand"
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Buyer paid in full net of statutory deductions / off-rail"
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-013",
+      "debtor_name": "Anand Electricals Pvt Ltd",
+      "strategy": "RESOLVE_DISPUTE",
+      "channel": "email",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Invoice is under active dispute. Pausing payment chasing to triage objection claims and gather documentation.",
+      "rejected_actions": [
+        {
+          "strategy": "ESCALATE",
+          "reason": "Prohibited by envelope during open dispute"
+        },
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Cannot demand payment on disputed goods"
+        }
+      ],
+      "confidence": 0.92,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-014",
+      "debtor_name": "Coastal Marine Supplies",
+      "strategy": "RESOLVE_DISPUTE",
+      "channel": "email",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Invoice is under active dispute. Pausing payment chasing to triage objection claims and gather documentation.",
+      "rejected_actions": [
+        {
+          "strategy": "ESCALATE",
+          "reason": "Prohibited by envelope during open dispute"
+        },
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Cannot demand payment on disputed goods"
+        }
+      ],
+      "confidence": 0.92,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-015",
+      "debtor_name": "Hexa Print Solutions",
+      "strategy": "REQUEST_PAYMENT",
+      "channel": "email",
+      "language": "en",
+      "tone": "firm",
+      "ask_amount_paise": 179670000,
+      "deadline_requested": null,
+      "reasoning": "Invoice overdue for Hexa Print Solutions. Issuing standard digital recovery notice with Razorpay resolution link.",
+      "rejected_actions": [
+        {
+          "strategy": "WAIT",
+          "reason": "Past grace period terms"
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Standard recovery ladder first step"
+        }
+      ],
+      "confidence": 0.85,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-016",
+      "debtor_name": "Deccan Agro Processors",
+      "strategy": "REQUEST_PAYMENT",
+      "channel": "email",
+      "language": "en",
+      "tone": "firm",
+      "ask_amount_paise": 100950000,
+      "deadline_requested": null,
+      "reasoning": "Invoice overdue for Deccan Agro Processors. Issuing standard digital recovery notice with Razorpay resolution link.",
+      "rejected_actions": [
+        {
+          "strategy": "WAIT",
+          "reason": "Past grace period terms"
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Standard recovery ladder first step"
+        }
+      ],
+      "confidence": 0.85,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-017",
+      "debtor_name": "Silverline Interiors",
+      "strategy": "WAIT",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Debtor is a reliable late payer with high promise kept rate. Exercising restraint over automated noise.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Expected to settle naturally within habitual payment cycle"
+        }
+      ],
+      "confidence": 0.85,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-018",
+      "debtor_name": "Mahalaxmi Hardware",
+      "strategy": "WAIT",
+      "channel": "none",
+      "language": "en",
+      "tone": "neutral",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Debtor is a reliable late payer with high promise kept rate. Exercising restraint over automated noise.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "Expected to settle naturally within habitual payment cycle"
+        }
+      ],
+      "confidence": 0.85,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-019",
+      "debtor_name": "Orbit Instruments Pvt Ltd",
+      "strategy": "RECONCILE",
+      "channel": "email",
+      "language": "en",
+      "tone": "collaborative",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Buyer legitimately deducted TDS and remitted balance. Requesting Form 26AS certificate rather than demanding shortfall.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "TDS/NEFT requires reconciliation not demand"
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Buyer paid in full net of statutory deductions / off-rail"
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    },
+    {
+      "debtor_id": "DEB-020",
+      "debtor_name": "Pushpa Foods Pvt Ltd",
+      "strategy": "RECONCILE",
+      "channel": "email",
+      "language": "en",
+      "tone": "collaborative",
+      "ask_amount_paise": 0,
+      "deadline_requested": null,
+      "reasoning": "Buyer remitted payment off-rail via NEFT. Reconciling bank statements against UTR reference.",
+      "rejected_actions": [
+        {
+          "strategy": "REQUEST_PAYMENT",
+          "reason": "TDS/NEFT requires reconciliation not demand"
+        },
+        {
+          "strategy": "ESCALATE",
+          "reason": "Buyer paid in full net of statutory deductions / off-rail"
+        }
+      ],
+      "confidence": 0.95,
+      "review_required": false,
+      "action_class": "AUTOMATABLE"
+    }
+  ],
+  "events": []
+}
