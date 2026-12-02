@@ -187,7 +187,8 @@ def paced_model_calls(
     A per-day 429 is not retried, since waiting cannot cure it, and that model is skipped
     for the rest of the run: the free tier allows 20 requests a day per model, so a spent
     model would otherwise cost a rejected request for every remaining debtor. After
-    `breaker_after` consecutive 429s every further call fails at once instead of backing
+    `breaker_after` consecutive model calls end in a 429 (counted once per call, after its
+    retries; any other outcome resets the count) every further call fails at once instead of backing
     off across the chain for each remaining debtor; the debtors it affects fall to
     `model_unavailable` and the run is saved as incomplete. `spent_models` carries the
     models an earlier pass of the same run found spent, so a retry pass does not re-ask them.
@@ -223,12 +224,17 @@ def paced_model_calls(
             except errors.APIError as exc:
                 stats["failures"][f"{model}:{getattr(exc, 'code', None)}"] += 1
                 if getattr(exc, "code", None) != 429:
+                    # Any other outcome is not evidence of a dead quota.
+                    state["consecutive_429"] = 0
                     raise
-                state["consecutive_429"] += 1
+                # One count per model call, after its retries: counting each retry let two
+                # busy models trip the breaker before a healthy third was ever asked.
                 if _PER_DAY.search(str(exc)):
+                    state["consecutive_429"] += 1
                     stats["spent_models"].append(model)
                     raise
                 if attempt == max_retries:
+                    state["consecutive_429"] += 1
                     raise
                 stats["rate_limit_retries"] += 1
                 delay = base_backoff_s * 2**attempt

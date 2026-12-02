@@ -254,7 +254,33 @@ def test_a_tripped_breaker_ends_the_run_without_a_retry_pass(monkeypatch):
     run = ra.run_arm("live", 42)
 
     assert run["status"] == "incomplete" and run["model_calls"]["breaker_tripped"]
-    assert fake.calls == 8  # the breaker's 8 consecutive 429s, and not one request more
+    # 8 debtors' calls each end in a 429 after 4 attempts; then nothing more, no retry pass.
+    assert fake.calls == 8 * 4
+
+
+class _BusyThenHealthy:
+    """`busy1` and `busy2` always answer with a per-minute 429; `up` answers with the stand-in."""
+
+    def __init__(self) -> None:
+        self.calls: Counter[str] = Counter()
+
+    def generate_content(self, *, model: str, contents: str, config: object) -> SimpleNamespace:
+        self.calls[model] += 1
+        if model != "up":
+            raise _api_429()
+        return SimpleNamespace(text=_deterministic_mock_llm(contents))
+
+
+def test_busy_models_fail_over_to_a_healthy_one_without_tripping_the_breaker(monkeypatch):
+    fake = _BusyThenHealthy()
+    monkeypatch.setattr(llm, "_get_client", lambda: SimpleNamespace(models=fake))
+    monkeypatch.setattr(llm, "model_chain", lambda: ["busy1", "busy2", "up"])
+    monkeypatch.setattr(ra.time, "sleep", lambda _s: None)
+
+    run = ra.run_arm("live", 42)
+
+    assert run["status"] == "complete" and not run["model_calls"]["breaker_tripped"]
+    assert run["model_calls"]["served_by"] == {"up": 19}
 
 
 def test_the_report_from_the_saved_runs_reproduces_the_published_figures():
