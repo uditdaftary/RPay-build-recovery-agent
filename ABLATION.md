@@ -128,8 +128,10 @@ and `gemini-3.6-flash` and `gemini-3.5-flash` were already spent when the runs s
 live answers, 93 came from `gemini-3.5-flash-lite` and 1 from `gemini-3.5-flash`. The config
 comments already warn that a lite model is materially weaker, and that any number produced
 while one was serving is provisional. Read every live figure here as Flash-Lite behaviour, not
-as the behaviour of the model the product is configured to use. The earlier captured run has
-no record of which model served it.
+as the behaviour of the model the product is configured to use. The one `gemini-3.5-flash`
+answer was DEB-001 in the first seed-2026 run. Decisions do not record their serving model;
+this is read from the order of the `llm.failover` events, one per answer, against the batch
+order. The earlier captured run has no record of which model served it.
 
 ### Headline table
 
@@ -183,10 +185,13 @@ disagreements fall into four groups:
 
 ### Run-to-run variance, seed 2026
 
-Three live runs at the same seed: the captured run, the new run and the repeat. Only the
-new-versus-repeat pair is a same-model measure of run-to-run noise (both were served by
-Flash-Lite). The captured run predates this experiment and records no serving model, so the
-two pairs that include it mix any model difference with noise.
+Three live runs at the same seed: the captured run, the new run and the repeat. The
+new-versus-repeat pair is the closest to a same-model measure of run-to-run noise, but not
+exactly one: the repeat was served entirely by Flash-Lite, while the new run's DEB-001 answer
+came from `gemini-3.5-flash`. On the other 18 model-reachable debtors both runs were
+Flash-Lite, and they agree on 17 of 18 (one flip, DEB-003). The captured run predates this
+experiment and records no serving model, so the two pairs that include it mix any model
+difference with noise.
 
 | Pair | Same strategy | Flips |
 |---|---|---|
@@ -197,8 +202,11 @@ two pairs that include it mix any model difference with noise.
 Archetype accuracy is identical across the three (9 of 13). Notices sent were 1, 2 and 3.
 Two of the three debtors that flipped (DEB-001, DEB-009) swung between a payment request
 and a legal notice, on aged accounts the envelope leaves open; the third (DEB-003) between a
-promise request and a payment request. So the notice count carries a swing of about two per
-run at this size, which is as large as some gaps between arms.
+promise request and a payment request. Both notice flips involve a different or unknown
+serving model (DEB-001 from `gemini-3.5-flash`, DEB-009 from the captured run). On the 18
+debtors both Flash-Lite runs answered, the notice count did not move. So the three runs show
+a notice swing of up to two, but this data cannot say how much of it is same-model noise and
+how much is model difference. Either way it is as large as some gaps between arms.
 
 ### Post-check corrections
 
@@ -237,7 +245,7 @@ went into a one-off probe of the primary model's error text, outside the totals 
 | Live corrected 25 to 45%, at most two interceptions per run | 30% to 40% per run, zero interceptions |
 | Envelope corrected 50% or more | 53% pooled, 40% and 45% at two seeds |
 | Live and stand-in agree on 65 to 85% | 67% pooled, 50% to 89% by seed |
-| Repeat agrees on 85 to 100%, flips between equally acceptable strategies | 89% and 2 flips, but 2 of the 3 debtors that flipped across runs swung between a request and a notice, which are not equivalent |
+| Repeat agrees on 85 to 100%, flips between equally acceptable strategies | 89% and 2 flips (17 of 18 and 1 flip on the debtors both runs got from Flash-Lite), but 2 of the 3 debtors that flipped across runs swung between a request and a notice, which are not equivalent |
 | Seed 2026: opt-out envelope-guaranteed, off-rail and trader model-judgment | Matched exactly |
 | Live adds notice restraint and reconcile routing, nothing on forced cases, no better than the stand-in | Matched, with two surprises below |
 
@@ -310,8 +318,9 @@ chase is the model's contribution.
 
 Synthetic ledger: debtor behaviour is generated, not observed, and the hidden
 `BehaviourParams` have no outcome simulator, so there is no recovered-cash number and none is
-claimed. Small n: four seeds and 75 model-reachable decisions, with a notice-count swing of
-about two per run, so a one-or-two debtor difference between arms is noise. One model family,
+claimed. Small n: four seeds and 75 model-reachable decisions, and notice counts of 1, 2 and
+3 across three runs at one seed (not a clean same-model measure, see the variance section),
+so a one-or-two debtor difference between arms cannot be told apart from noise. One model family,
 and in practice one lite-tier model, because of the free-tier quota. Labels
 are the project's own authored archetypes, not an independent standard, and the reliable
 late payer label is arguable for accounts 40 to 95 days overdue. Precedence between labels

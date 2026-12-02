@@ -17,7 +17,7 @@ Two kinds of number appear in this repo, and they are not interchangeable. **Liv
 - Post-checks corrected 7 of 20 outputs.
 - 3 of the 8 adjudication-matrix cases were credited.
 
-Live runs are not repeatable. Two later runs on the same model at this seed disagreed on 2 of 19 debtors, and the captured run (serving model unknown) differed from them on 1 to 3. The notice count across the three was 1, 2 and 3.
+Live runs are not repeatable. Two later runs at this seed disagreed on 2 of 19 debtors. One of those two debtors was answered by `gemini-3.5-flash` in the first run; on the 18 debtors both runs got from Flash-Lite they disagreed on 1. The captured run (serving model unknown) differed from them on 1 to 3. The notice count across the three was 1, 2 and 3.
 
 **Ablation, four seeds.** How much does the live model add beyond the deterministic envelope? [`ABLATION.md`](ABLATION.md) compares four arms under the same envelope and post-checks: the live model, the offline stand-in, a calendar that proposes with the envelope vetoing (no strategist), and the plain calendar. Over seeds 2026, 7, 42 and 1729 (78 calendar notices):
 
