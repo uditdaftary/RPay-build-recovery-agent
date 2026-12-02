@@ -183,7 +183,10 @@ disagreements fall into four groups:
 
 ### Run-to-run variance, seed 2026
 
-Three live runs at the same seed: the captured run, the new run and the repeat.
+Three live runs at the same seed: the captured run, the new run and the repeat. Only the
+new-versus-repeat pair is a same-model measure of run-to-run noise (both were served by
+Flash-Lite). The captured run predates this experiment and records no serving model, so the
+two pairs that include it mix any model difference with noise.
 
 | Pair | Same strategy | Flips |
 |---|---|---|
@@ -267,6 +270,12 @@ Adds nothing, or less than the stand-in:
   measured against, not that the stand-in is better.
 - **Notice discipline.** It sent 10 notices, 6 of them on accounts the stand-in would only
   have asked for payment, and one to a protected account. All carry `review_required`.
+
+On this harness, nothing in that list is attributable to the model specifically. Wherever the
+live model beats the envelope, the stand-in, a short deterministic rule set, matches or
+exceeds it (reconcile 29 of 29, trader 5 of 5, no notices), and there is no outcome simulator
+to reward judgment the rules lack. The ablation shows what the strategist slot contributes to
+the pipeline, not that a model is needed to fill it.
 
 One sentence: beyond the envelope, this model supplies the routing that turns a vetoed or
 unnecessary legal notice into a reconciliation or a payment request (28 of 29 reconcile

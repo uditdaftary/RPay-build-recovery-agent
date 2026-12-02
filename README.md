@@ -15,7 +15,7 @@ Two kinds of number appear in this repo, and they are not interchangeable. **Liv
 - Post-checks corrected 7 of 20 outputs.
 - 3 of the 8 adjudication-matrix cases were credited.
 
-Live runs are not repeatable. Three live runs at this seed disagreed on 1 to 3 debtors, which moved the notice count between 1 and 3.
+Live runs are not repeatable. Two later runs on the same model at this seed disagreed on 2 of 19 debtors, and the captured run (serving model unknown) differed from them on 1 to 3. The notice count across the three was 1, 2 and 3.
 
 **Ablation, four seeds.** How much does the live model add beyond the deterministic envelope? [`ABLATION.md`](ABLATION.md) compares four arms under the same envelope and post-checks: the live model, the offline stand-in, a calendar that proposes with the envelope vetoing (no strategist), and the plain calendar. Over seeds 2026, 7, 42 and 1729 (78 calendar notices):
 
@@ -24,9 +24,9 @@ Live runs are not repeatable. Three live runs at this seed disagreed on 1 to 3 d
 | Calendar | 0 | 53 | 0 of 56 |
 | Calendar with the envelope, no strategist | 34 (44%) | 21 | 13 of 56 |
 | Offline stand-in | 78 (by construction) | 0 | 56 of 56 (circular) |
-| Live Gemini | 68 (87%) | 1 | 45 of 56 |
+| Live Gemini (3.5 Flash-Lite) | 68 (87%) | 1 | 45 of 56 |
 
-The live model routed 28 of 29 TDS and off-rail accounts to reconciliation, which the envelope alone cannot do. It added nothing on the cases the envelope already forces, never waited on a reliable late payer (0 of 9), and still sent 10 notices. These live runs were served almost entirely by `gemini-3.5-flash-lite`, because the free-tier daily quota on the primary model was spent, so read them as Flash-Lite behaviour. Four seeds and 75 model-reachable decisions is a small sample; the limitations are in `ABLATION.md`.
+The live model routed 28 of 29 TDS and off-rail accounts to reconciliation, which the envelope alone cannot do, but the rule-based stand-in does the same, and the harness has no outcome simulator to reward judgment, so nothing here is attributable to the model specifically. The model added nothing on the cases the envelope already forces, never waited on a reliable late payer (0 of 9), and still sent 10 notices. These live runs were served almost entirely by `gemini-3.5-flash-lite`, because the free-tier daily quota on the primary model was spent, so read them as Flash-Lite behaviour. Four seeds and 75 model-reachable decisions is a small sample; the limitations are in `ABLATION.md`.
 
 **Offline stand-in, seed 42.** The same comparison with the stand-in in place of a model, on a seeded book of 70 invoices across 20 debtors (₹6.29 crore). It shows the pipeline and the baseline, not model behaviour:
 
