@@ -32,8 +32,9 @@ jobs:
       # verify_all.py runs the five offline gates: pytest, ruff, the seed-42 ledger
       # fingerprint, the offline benchmark and the private-reference leak scan. No gate
       # touches the network or a model. app/config.py refuses to import without Razorpay
-      # settings, so inert placeholders stand in; they are never sent anywhere. GOOGLE_API_KEY
-      # and DATABASE_URL stay unset, so the durable-store tests skip.
+      # settings, so inert placeholders stand in; they are never sent anywhere. The 6
+      # durable-store tests skip: they run only when STORE_TEST_DATABASE_URL names a
+      # throwaway Postgres (test_store.py), and conftest.py clears DATABASE_URL regardless.
       - name: Verify
         env:
           RAZORPAY_KEY_ID: rzp_test_ci_placeholder
