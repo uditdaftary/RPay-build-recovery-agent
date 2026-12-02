@@ -589,7 +589,8 @@ def _build_report(runs: list[dict[str, Any]]) -> str:
     # Pool only seeds where every arm's first run is complete, so each pooled row counts the
     # same books: dropping one arm's incomplete seed alone would compare totals over
     # different ledgers side by side.
-    arms_present = {r["arm"] for r in runs}
+    # First runs only: the captured run is tagged and must not make "live" a required arm.
+    arms_present = {r["arm"] for r in runs if r["tag"] == ""}
     pooled_seeds = [
         s for s in seeds
         if all(by_key.get((s, a, ""), {}).get("status") == "complete" for a in arms_present)

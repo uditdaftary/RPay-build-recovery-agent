@@ -391,3 +391,11 @@ def test_a_live_run_is_saved_before_its_retry_pass(monkeypatch, unpaced, tmp_pat
 
     saved = json.loads(checkpoint.read_text(encoding="utf-8"))
     assert (saved["status"], saved["fallback_debtors"], len(saved["decisions"])) == ("incomplete", ["DEB-003"], 20)
+
+
+def test_offline_runs_alone_still_pool_when_the_captured_live_run_is_loaded():
+    runs = [r for r in ra.load_runs() if r["arm"] != "live" or r["tag"] == "captured"]
+    report = ra.build_report(runs)
+
+    assert "### Pooled over seeds 7, 42, 1729, 2026 " in report
+    assert "| calendar | 79 | 78 | 53 |" in report
