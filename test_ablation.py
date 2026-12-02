@@ -1,0 +1,149 @@
+"""The ablation's scoring and its failure handling must not be able to flatter a run.
+
+Offline and hermetic: no model call is made. The live arm is exercised through a patched
+`llm.complete` and a fake client, because the risks worth testing are the ones that read
+like a result: a dead quota completing as a column of HUMAN_HANDOFF rows, and a rate limit
+that is retried without being counted.
+"""
+
+from __future__ import annotations
+
+import contextlib
+from collections import Counter
+from types import SimpleNamespace
+
+import pytest
+from google.genai import errors
+
+import run_ablation as ra
+from app import llm
+from app.baseline import run_baseline_batch
+from app.envelope import Strategy
+from app.ledger import generate
+
+
+def _captured_run() -> dict:
+    return next(r for r in ra.load_runs() if r["tag"] == "captured")
+
+
+def test_correction_rule_reproduces_the_captured_run():
+    """7 of 20 corrected and 18 of 19 notices withheld are the figures this experiment builds on."""
+    run = _captured_run()
+    ledger = generate(seed=run["seed"])
+    calendar_ids = {d.debtor_id for d in run_baseline_batch(ledger) if d.strategy == Strategy.ESCALATE}
+    scored = ra.score_run(run, ledger, calendar_ids)
+    assert (scored["n"], scored["corrected"]) == (20, 7)
+    assert (scored["sent"], scored["withheld"], len(calendar_ids)) == (1, 18, 19)
+
+
+def test_labels_follow_the_precedence_and_skip_the_opted_out_debtor_in_scoring():
+    ledger = generate(seed=42)
+    labels, protected = ra.label_ledger(ledger)
+    assert labels["DEB-008"][0] == "opt_out"
+    assert "DEB-008" in protected
+    disputed = {i["debtor_id"] for i in ledger["invoices"] if i["state"] == "DISPUTED"}
+    opted_out = {d["debtor_id"] for d in ledger["debtors"] if d["opted_out"]}
+    assert all(labels[d][0] == "dispute" for d in disputed - opted_out)
+
+    run = ra.run_arm("standin", 42)
+    scored = ra.score_run(run, ledger, set())
+    model_reachable = [d for d, (name, _) in labels.items() if name != "opt_out"]
+    assert scored["labelled"] == len(model_reachable)
+
+
+def test_envelope_arm_needs_no_model_and_never_escalates_what_the_envelope_forbids(monkeypatch):
+    # llm.complete answers from the override first; reaching the client means a real call.
+    monkeypatch.setattr(llm, "_get_client", lambda: pytest.fail("envelope arm called a model"))
+    run = ra.run_arm("envelope", 42)
+    ledger = generate(seed=42)
+    labels, _ = ra.label_ledger(ledger)
+
+    assert run["status"] == "complete"
+    assert all("ts" not in e for e in run["events"])
+    by_id = {d["debtor_id"]: d["strategy"] for d in run["decisions"]}
+    assert by_id["DEB-008"] == "WAIT"
+    # A vetoed calendar notice falls to a human, never through.
+    for debtor_id, (archetype, _) in labels.items():
+        if archetype in ("dispute", "trader"):
+            assert by_id[debtor_id] != "ESCALATE", debtor_id
+    assert any(e["event"] == "envelope.violation_intercepted" for e in run["events"])
+
+
+def test_a_dead_quota_is_marked_incomplete_and_excluded_from_the_report(monkeypatch):
+    def quota_gone(*_args, **_kwargs):
+        raise RuntimeError("429 RESOURCE_EXHAUSTED PerDay")
+
+    @contextlib.contextmanager
+    def no_pacing():
+        yield {"attempts": 0, "served_by": Counter(), "rate_limit_retries": 0, "breaker_tripped": False}
+
+    monkeypatch.setattr(llm, "complete", quota_gone)
+    monkeypatch.setattr(ra, "paced_model_calls", no_pacing)
+    run = ra.run_arm("live", 42)
+
+    assert run["status"] == "incomplete"
+    # Every debtor but the opted-out one fell back to a human, at confidence 0.0.
+    assert len(run["fallback_debtors"]) == 19
+    assert "DEB-008" not in run["fallback_debtors"]
+    assert all(d["confidence"] == 0.0 for d in run["decisions"] if d["debtor_id"] != "DEB-008")
+
+    report = ra.build_report([run])
+    assert "incomplete, 1/20 decisions real" in report
+    assert "| 42 | live | complete" not in report
+
+
+def test_agreement_counts_flips_and_skips_the_opted_out_debtor():
+    def run_of(**strategies: str) -> dict:
+        return {"decisions": [{"debtor_id": k.replace("_", "-"), "strategy": v} for k, v in strategies.items()]}
+
+    live = run_of(DEB_001="WAIT", DEB_002="RECONCILE", DEB_008="WAIT")
+    standin = run_of(DEB_001="WAIT", DEB_002="REQUEST_PAYMENT", DEB_008="WAIT")
+    assert ra._agreement(live, standin, skip={"DEB-008"}) == (1, 2, ["DEB-002: REQUEST_PAYMENT -> RECONCILE"])
+
+
+class _FakeModels:
+    """Stands in for the SDK's `models`: raises each queued error, then answers."""
+
+    def __init__(self, failures: list[Exception]) -> None:
+        self.failures = failures
+        self.calls = 0
+
+    def generate_content(self, **_kwargs: object) -> str:
+        self.calls += 1
+        if self.failures:
+            raise self.failures.pop(0)
+        return "ok"
+
+
+def _api_429(message: str = "rate") -> errors.APIError:
+    return errors.APIError(429, {"error": {"message": message, "status": "RESOURCE_EXHAUSTED"}})
+
+
+def test_rate_limits_back_off_and_every_attempt_is_counted(monkeypatch):
+    fake = _FakeModels([_api_429(), _api_429()])
+    monkeypatch.setattr(llm, "_get_client", lambda: SimpleNamespace(models=fake))
+    sleeps: list[float] = []
+    monkeypatch.setattr(ra.time, "sleep", sleeps.append)
+
+    with ra.paced_model_calls(min_interval_s=0, base_backoff_s=1) as stats:
+        assert fake.generate_content(model="m1") == "ok"
+
+    assert (stats["attempts"], stats["rate_limit_retries"]) == (3, 2)
+    assert stats["served_by"] == {"m1": 1}
+    assert [s for s in sleeps if s >= 1] == [1.0, 2.0]  # exponential, per attempt
+
+
+def test_a_per_day_quota_is_not_retried_and_repeated_429s_trip_the_breaker(monkeypatch):
+    fake = _FakeModels([_api_429("GenerateRequestsPerDayPerProjectPerModel") for _ in range(10)])
+    monkeypatch.setattr(llm, "_get_client", lambda: SimpleNamespace(models=fake))
+    monkeypatch.setattr(ra.time, "sleep", lambda _s: None)
+
+    with ra.paced_model_calls(min_interval_s=0, breaker_after=3) as stats:
+        for _ in range(3):
+            with pytest.raises(errors.APIError):
+                fake.generate_content(model="m1")
+        assert fake.calls == 3  # one attempt each: no backoff on a per-day limit
+        with pytest.raises(ra.QuotaBreaker):
+            fake.generate_content(model="m1")
+        assert fake.calls == 3  # the breaker answers without calling the model
+    assert stats["breaker_tripped"] is True
