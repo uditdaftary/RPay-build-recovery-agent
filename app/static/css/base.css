@@ -242,10 +242,6 @@ fieldset {
 }
 
 /* Layout and text utilities. */
-.stack > * + * {
-  margin-top: var(--stack-gap, var(--space-4));
-}
-
 .cluster {
   display: flex;
   flex-wrap: wrap;
@@ -271,16 +267,6 @@ fieldset {
 
 .text-route {
   color: var(--route);
-}
-
-.text-small {
-  font-size: var(--step-dense);
-}
-
-.text-label {
-  font-family: var(--font-label);
-  font-size: var(--step-label);
-  font-weight: var(--weight-medium);
 }
 
 /* Money, counts and dates: columns of figures must line up. */
