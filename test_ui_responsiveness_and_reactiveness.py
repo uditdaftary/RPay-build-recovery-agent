@@ -213,6 +213,30 @@ class TestNavigationAndDoorContracts(unittest.TestCase):
                 self.client.get(href).status_code, 404, f"{href} is linked but 404s"
             )
 
+    def test_every_static_asset_the_pages_reference_is_served(self):
+        """The stylesheets live in /static now, so a wrong path ships an unstyled site.
+
+        Nothing else in the suite fetches them: the pages render and every assertion on
+        markup passes whether or not the CSS arrives.
+        """
+        key = "test-key-static-assets"
+        with patch.dict("os.environ", {"OPERATOR_API_KEY": key}):
+            pages = ["/", "/results", f"/r/{demo_token()}", f"/operator?key={key}"]
+            for page in pages:
+                response = self.client.get(page)
+                self.assertEqual(response.status_code, 200, page)
+                soup = BeautifulSoup(response.text, "html.parser")
+                refs = {
+                    tag.get("href") or tag.get("src")
+                    for tag in soup.find_all(["link", "script", "img"])
+                }
+                assets = {r for r in refs if r and r.startswith("/static/")}
+                self.assertTrue(assets, f"{page} references no /static assets")
+                for asset in sorted(assets):
+                    self.assertEqual(
+                        self.client.get(asset).status_code, 200, f"{page} links {asset}"
+                    )
+
     def test_the_advertised_live_demo_still_has_something_to_collect(self):
         """A settled invoice renders a "Pay 0.00" button, which is worse than a 404.
 
