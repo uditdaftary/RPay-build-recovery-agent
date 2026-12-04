@@ -1,0 +1,459 @@
+"""Visitor mode: read-only operator views, the signed visitor cookie, and the live budget.
+
+The model is a fake client answering with the deterministic stand-in plus fake usage
+metadata. Every test asserts how many times that client was called, because a fake that was
+never installed degrades into quiet human handoffs that can still pass a weak assertion.
+No test here reaches Gemini; conftest.py blocks the real client regardless.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+from fastapi.testclient import TestClient
+from google.genai import errors
+
+from app import audit, config, llm, store
+from app.envelope import Channel, Language, Tone
+from app.messages import DraftedMessage
+from app.operator import _REVIEW_QUEUE, is_kill_switch_active, queue_for_review, set_kill_switch
+from app.server import VISITOR_COOKIE, app
+from run_experiment import _deterministic_mock_llm, run_experiment
+
+OPERATOR_KEY = "visitor-mode-operator-key"
+DEBTOR_EMAIL = "ap.private@realbuyer.example"
+DEBTOR_PHONE = "+919812345678"
+OWNER_ADDRESS = "owner.private@inbox.example"
+SECRETS = (DEBTOR_EMAIL, DEBTOR_PHONE, "9812345678", OWNER_ADDRESS)
+
+PROMPT_TOKENS = 2_000
+OUTPUT_TOKENS = 500
+
+
+class FakeModels:
+    """Answers like the model would, with billable usage attached."""
+
+    def __init__(self, fail_first_with: Exception | None = None) -> None:
+        self.calls: list[str] = []
+        self.fail_first_with = fail_first_with
+
+    def generate_content(self, *, model: str, contents: str, config: object) -> SimpleNamespace:
+        self.calls.append(model)
+        if self.fail_first_with is not None and len(self.calls) == 1:
+            raise self.fail_first_with
+        return SimpleNamespace(
+            text=_deterministic_mock_llm(contents),
+            usage_metadata=SimpleNamespace(
+                prompt_token_count=PROMPT_TOKENS, total_token_count=PROMPT_TOKENS + OUTPUT_TOKENS
+            ),
+        )
+
+
+def _actual_cost(model: str = "gemini-3.6-flash") -> int:
+    return llm._cost_micro_usd(model, PROMPT_TOKENS, OUTPUT_TOKENS)
+
+
+@pytest.fixture(autouse=True)
+def _isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """A private audit log, an empty spend ledger and an empty review queue per test."""
+    monkeypatch.setattr(audit, "AUDIT_DIR", tmp_path)
+    monkeypatch.setattr(audit, "EVENT_LOG", tmp_path / "events.jsonl")
+    monkeypatch.setenv("OPERATOR_API_KEY", OPERATOR_KEY)
+    monkeypatch.setattr(config, "LLM_MODEL", "gemini-3.6-flash")
+    monkeypatch.setattr(config, "LLM_FALLBACK_MODELS", ["gemini-3.5-flash-lite"])
+    store.reset_live_spend_for_tests()
+    _REVIEW_QUEUE.clear()
+    set_kill_switch(False)
+    yield
+    store.reset_live_spend_for_tests()
+    _REVIEW_QUEUE.clear()
+    set_kill_switch(False)
+
+
+@pytest.fixture
+def fake_model(monkeypatch: pytest.MonkeyPatch) -> FakeModels:
+    fake = FakeModels()
+    monkeypatch.setattr(config, "GOOGLE_API_KEY", "fake-key-for-tests")
+    monkeypatch.setattr(llm, "_get_client", lambda: SimpleNamespace(models=fake))
+    return fake
+
+
+def _caps(monkeypatch: pytest.MonkeyPatch, *, visitor: int, daily: int) -> None:
+    monkeypatch.setattr(config, "LIVE_LLM_VISITOR_BUDGET_MICRO_USD", visitor)
+    monkeypatch.setattr(config, "LIVE_LLM_DAILY_BUDGET_MICRO_USD", daily)
+
+
+# --------------------------------------------------------------- operator access
+
+
+# Every POST route on the app, with the access it is meant to have. A new POST route fails
+# this test until someone decides which list it belongs in.
+OPERATOR_ONLY_POSTS = {"/api/operator/kill-switch", "/api/operator/approve", "/api/operator/reject"}
+PUBLIC_POSTS = {
+    "/api/create-order",  # debtor checkout; Razorpay signs the result
+    "/api/verify-payment",  # signature-verified callback
+    "/api/razorpay/webhook",  # signature-verified webhook
+    "/api/promise",  # debtor door
+    "/api/dispute",  # debtor door
+    "/api/mandate/simulate-webhook",  # stateless planner
+}
+
+
+def test_every_post_route_has_a_recorded_access_decision():
+    posts = {
+        route.path
+        for route in app.routes
+        if "POST" in getattr(route, "methods", set())
+    }
+    assert posts == OPERATOR_ONLY_POSTS | PUBLIC_POSTS
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/operator/kill-switch", {"active": True}),
+        ("/api/operator/approve", {"debtor_id": "DEB-201"}),
+        ("/api/operator/reject", {"debtor_id": "DEB-201"}),
+    ],
+)
+@pytest.mark.parametrize("key", [None, "wrong-key", "ключ-не-тот"])
+def test_mutating_operator_routes_refuse_a_visitor(path: str, body: dict, key: str | None):
+    _queue_item()
+    client = TestClient(app)
+    headers = {"X-Operator-Key": key} if key else {}
+    # Non-ASCII cannot travel in a header, so it goes through the query string.
+    url = f"{path}?key={key}" if key and not key.isascii() else path
+    res = client.post(url, json=body, headers=headers if key and key.isascii() else {})
+    assert res.status_code == 401
+    assert not is_kill_switch_active()
+    assert len(_REVIEW_QUEUE.get("DEB-201", [])) == 1
+
+
+def test_mutations_fail_closed_when_no_operator_key_is_configured(monkeypatch):
+    monkeypatch.setenv("OPERATOR_API_KEY", "")
+    res = TestClient(app).post(
+        "/api/operator/kill-switch", json={"active": True}, headers={"X-Operator-Key": ""}
+    )
+    assert res.status_code == 401
+    assert not is_kill_switch_active()
+
+
+# --------------------------------------------------------------------- redaction
+
+
+def _queue_item() -> None:
+    draft = DraftedMessage(
+        debtor_id="DEB-201",
+        channel=Channel.EMAIL,
+        language=Language.EN,
+        tone=Tone.FORMAL,
+        subject=f"[to {DEBTOR_EMAIL}] Overdue invoice",
+        body=f"[Delivery allowlist active: addressed to {DEBTOR_EMAIL} and redirected to "
+        f"{OWNER_ADDRESS}.] Call us back on 98123 45678 or {DEBTOR_PHONE}.",
+        is_statutory=False,
+        dark_pattern_clean=True,
+        recipient_email=DEBTOR_EMAIL,
+        recipient_phone=DEBTOR_PHONE,
+    )
+    queue_for_review(
+        debtor_id="DEB-201",
+        debtor_name="Private Buyer Pvt Ltd",
+        strategy="REQUEST_PAYMENT",
+        ask_amount_paise=1_000_000,
+        reasoning=f"Reach {DEBTOR_EMAIL} first.",
+        draft=draft,
+    )
+
+
+def _seed_contact_data(monkeypatch) -> None:
+    monkeypatch.setenv(
+        "DEBTOR_CONTACTS", json.dumps({"DEB-201": {"email": DEBTOR_EMAIL, "phone": DEBTOR_PHONE}})
+    )
+    monkeypatch.setenv("ALLOWED_RECIPIENT", OWNER_ADDRESS)
+    _queue_item()
+    audit.record(
+        "channel.email_sent",
+        debtor_id="DEB-201",
+        recipient=OWNER_ADDRESS,
+        intended_recipient=DEBTOR_EMAIL,
+        redirected=True,
+    )
+    audit.record("channel.whatsapp_sent", debtor_id="DEB-201", recipient=DEBTOR_PHONE)
+    audit.record(
+        "decision.made",
+        debtor_id="DEB-201",
+        debtor_name="Private Buyer Pvt Ltd",
+        strategy="REQUEST_PAYMENT",
+        reasoning=f"Prior reply came from {DEBTOR_EMAIL.upper()}; due 2026-08-26, UTR930353157.",
+        channel="email",
+        language="en",
+        tone="formal",
+        action_class="AUTOMATABLE",
+        review_required=False,
+        confidence=0.9,
+        rejected_actions=[],
+    )
+
+
+def _contains_contact(text: str) -> list[str]:
+    lowered = text.lower()
+    return [s for s in SECRETS if s.lower() in lowered]
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/operator", "/api/operator/queue", "/api/operator/export?format=json", "/api/operator/export?format=csv"],
+)
+def test_visitor_views_return_200_with_no_contact_data(monkeypatch, path: str):
+    _seed_contact_data(monkeypatch)
+    visitor = TestClient(app).get(path)
+    assert visitor.status_code == 200
+    assert _contains_contact(visitor.text) == []
+    # Redaction must not eat the data that is not contact data.
+    if "export" in path:
+        assert "UTR930353157" in visitor.text and "2026-08-26" in visitor.text
+
+    # Positive control: the same view with the key carries the addresses, so the visitor
+    # assertion above is not passing on an empty page.
+    operator = TestClient(app).get(path, headers={"X-Operator-Key": OPERATOR_KEY})
+    assert operator.status_code == 200
+    assert DEBTOR_EMAIL in operator.text or DEBTOR_EMAIL.upper() in operator.text
+
+
+def test_operator_flag_in_queue_json_and_export_header(monkeypatch):
+    _seed_contact_data(monkeypatch)
+    client = TestClient(app)
+    assert client.get("/api/operator/queue").json()["is_operator"] is False
+    assert client.get("/api/operator/export").headers["x-operator-view"] == "false"
+    authed = {"X-Operator-Key": OPERATOR_KEY}
+    assert client.get("/api/operator/queue", headers=authed).json()["is_operator"] is True
+    assert client.get("/api/operator/export", headers=authed).headers["x-operator-view"] == "true"
+    assert client.get("/api/operator/export?format=xml").status_code == 400
+
+
+# ---------------------------------------------------------------- visitor cookie
+
+
+def test_first_request_issues_a_signed_httponly_lax_cookie():
+    res = TestClient(app).get("/health")
+    header = res.headers["set-cookie"]
+    assert header.startswith(f"{VISITOR_COOKIE}=")
+    assert "HttpOnly" in header and "SameSite=lax" in header
+    assert "Secure" not in header  # plain http here; https sets it
+
+
+def test_a_returning_visitor_keeps_their_id():
+    client = TestClient(app)
+    client.get("/health")
+    res = client.get("/health")
+    assert "set-cookie" not in res.headers
+
+
+@pytest.mark.parametrize("tamper", ["signature", "id", "garbage"])
+def test_a_forged_cookie_is_rejected_and_treated_as_a_new_visitor(monkeypatch, tamper: str):
+    client = TestClient(app)
+    genuine = client.get("/health").cookies[VISITOR_COOKIE]
+    visitor_id, _, signature = genuine.rpartition(".")
+
+    # The genuine visitor has spent their whole budget.
+    _caps(monkeypatch, visitor=100_000, daily=10_000_000)
+    reservation, _ = store.reserve_live_spend(visitor_id, llm.spend_day(), 100_000, 100_000, 10_000_000)
+    assert reservation is not None
+
+    forged = {
+        "signature": f"{visitor_id}.{'0' * 64}",
+        "id": f"{visitor_id[:-1]}{'A' if visitor_id[-1] != 'A' else 'B'}.{signature}",
+        "garbage": "not-a-cookie",
+    }[tamper]
+    fresh = TestClient(app)
+    fresh.cookies.set(VISITOR_COOKIE, forged)
+    res = fresh.get("/api/results")
+    assert res.status_code == 200
+    reissued = res.cookies.get(VISITOR_COOKIE)
+    assert reissued and reissued.rpartition(".")[0] != visitor_id
+    # Treated as someone new: the full cap, not the genuine visitor's empty one.
+    assert res.json()["remaining_usd"] == pytest.approx(0.1)
+
+
+def test_server_refuses_to_start_without_a_cookie_secret():
+    for secret in ("", "too-short"):
+        env = {**os.environ, "VISITOR_COOKIE_SECRET": secret, "DATABASE_URL": ""}
+        env.setdefault("RAZORPAY_KEY_ID", "rzp_test_placeholder")
+        env.setdefault("RAZORPAY_KEY_SECRET", "placeholder")
+        proc = subprocess.run(
+            [sys.executable, "-c", "import app.server"],
+            cwd=Path(__file__).parent,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert proc.returncode != 0
+        assert "VISITOR_COOKIE_SECRET" in proc.stderr
+
+
+# ----------------------------------------------------------------- live budget
+
+
+def test_the_budget_stops_a_batch_partway_and_labels_the_rest(monkeypatch, fake_model):
+    monkeypatch.setattr(config, "LIVE_LLM_MAX_OUTPUT_TOKENS", 1_000)
+    _caps(monkeypatch, visitor=60_000, daily=10_000_000)
+
+    with llm.visitor_budget("visitor-a", standin=_deterministic_mock_llm) as budget:
+        result = run_experiment(seed=42, live_llm=True)
+
+    model_path = [d for d in result.agent_decisions if d.offline_reason != "policy_rule"]
+    live = [d for d in model_path if d.live]
+    offline = [d for d in model_path if not d.live]
+    assert 0 < len(live) < len(model_path)
+    assert len(fake_model.calls) == len(live) == budget.live_calls
+    # Latched: once off, never back on. Live decisions are a prefix of the batch.
+    assert model_path[: len(live)] == live
+    assert {d.offline_reason for d in offline} == {llm.VISITOR_BUDGET_EXHAUSTED}
+
+    spent, _ = store.live_spend("visitor-a", llm.spend_day())
+    assert spent == budget.spent_micro_usd == len(live) * _actual_cost()
+    assert spent <= 60_000
+
+
+def test_concurrent_reservations_never_overspend():
+    cap, each, workers = 50_000, 10_000, 24
+    barrier = threading.Barrier(workers)
+    results: list[str | None] = []
+    lock = threading.Lock()
+
+    def reserve() -> None:
+        barrier.wait()
+        reservation, _ = store.reserve_live_spend("visitor-c", "2026-12-05", each, cap, 10 * cap)
+        with lock:
+            results.append(reservation)
+
+    threads = [threading.Thread(target=reserve) for _ in range(workers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert sum(1 for r in results if r) == cap // each
+    assert store.live_spend("visitor-c", "2026-12-05") == (cap, cap)
+
+
+def test_settlement_is_idempotent():
+    reservation, _ = store.reserve_live_spend("visitor-s", "2026-12-05", 9_000, 100_000, 100_000)
+    assert store.settle_live_spend(reservation, 2_000) is True
+    assert store.settle_live_spend(reservation, 2_000) is False
+    assert store.live_spend("visitor-s", "2026-12-05") == (2_000, 2_000)
+
+
+def test_the_daily_cap_stops_every_visitor(monkeypatch, fake_model):
+    daily_cap = 120_000
+    _caps(monkeypatch, visitor=10_000_000, daily=daily_cap)
+
+    # One visitor with a large personal cap runs the day's budget out.
+    with llm.visitor_budget("visitor-1", standin=_deterministic_mock_llm) as first:
+        run_experiment(seed=42, live_llm=True)
+    assert len(fake_model.calls) > 0
+    assert first.offline_reason == llm.DAILY_BUDGET_EXHAUSTED
+
+    # Whatever headroom is left is taken by someone else, so the day is exactly full.
+    _, daily = store.live_spend("visitor-1", llm.spend_day())
+    if daily < daily_cap:
+        filler, _ = store.reserve_live_spend("filler", llm.spend_day(), daily_cap - daily, daily_cap, daily_cap)
+        assert filler is not None
+    calls_before_second = len(fake_model.calls)
+
+    # A fresh visitor, untouched personal budget, gets nothing live.
+    with llm.visitor_budget("visitor-2", standin=_deterministic_mock_llm):
+        second = run_experiment(seed=42, live_llm=True)
+
+    assert len(fake_model.calls) == calls_before_second
+    model_path = [d for d in second.agent_decisions if d.offline_reason != "policy_rule"]
+    assert {d.offline_reason for d in model_path} == {llm.DAILY_BUDGET_EXHAUSTED}
+    assert store.live_spend("visitor-2", llm.spend_day()) == (0, daily_cap)
+
+
+def test_an_error_response_releases_its_reservation(monkeypatch):
+    fake = FakeModels(fail_first_with=errors.APIError(503, {"error": {"message": "busy"}}))
+    monkeypatch.setattr(config, "GOOGLE_API_KEY", "fake-key-for-tests")
+    monkeypatch.setattr(llm, "_get_client", lambda: SimpleNamespace(models=fake))
+    _caps(monkeypatch, visitor=10_000_000, daily=10_000_000)
+
+    with llm.visitor_budget("visitor-e", standin=_deterministic_mock_llm):
+        completion = llm.complete("DEBTOR PROFILE:\n{}\n", response_schema=None)
+
+    assert completion.live is True
+    assert fake.calls == ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
+    spent, _ = store.live_spend("visitor-e", llm.spend_day())
+    assert spent == _actual_cost("gemini-3.5-flash-lite")
+
+
+def test_no_model_key_means_the_stand_in_and_no_spend(monkeypatch):
+    monkeypatch.setattr(config, "GOOGLE_API_KEY", "")
+    with llm.visitor_budget("visitor-k", standin=_deterministic_mock_llm):
+        completion = llm.complete("DEBTOR PROFILE:\n{}\n")
+    assert (completion.live, completion.offline_reason) == (False, llm.LIVE_MODEL_NOT_CONFIGURED)
+    assert store.live_spend("visitor-k", llm.spend_day()) == (0, 0)
+    assert llm.budget_status("visitor-k")["live_available"] is False
+
+
+# ------------------------------------------------------------ results labelling
+
+
+def test_results_api_labels_a_mixed_run_and_reports_the_budget(monkeypatch, fake_model):
+    monkeypatch.setattr(config, "LIVE_LLM_MAX_OUTPUT_TOKENS", 1_000)
+    _caps(monkeypatch, visitor=60_000, daily=10_000_000)
+
+    res = TestClient(app).get("/api/results?live_llm=true")
+    assert res.status_code == 200
+    data = res.json()
+
+    assert data["live_requested"] is True
+    assert data["live_mode"] == "mixed"
+    assert data["is_live_llm"] is False  # a mixed run never claims to be live
+    summary = data["provenance_summary"]
+    assert summary["live"] == len(fake_model.calls) > 0
+    assert summary["offline_reasons"][llm.VISITOR_BUDGET_EXHAUSTED] > 0
+    assert all(
+        ("live" in row and "offline_reason" in row) for row in data["decision_provenance"]
+    )
+    assert all("agent_live" in row for row in data["adjudication_matrix"])
+    assert data["cap_usd"] == pytest.approx(0.06)
+    assert 0 <= data["remaining_usd"] < 0.06
+    assert data["is_operator"] is False and data["live_budget_applies"] is True
+    assert isinstance(data["live_available"], bool)
+
+
+def test_results_api_offline_run_is_labelled_offline():
+    data = TestClient(app).get("/api/results").json()
+    assert data["live_mode"] == "offline" and data["is_live_llm"] is False
+    assert set(data["provenance_summary"]["offline_reasons"]) == {
+        llm.OFFLINE_EVALUATOR,
+        "policy_rule",
+    }
+    for field in ("remaining_usd", "cap_usd", "live_available"):
+        assert field in data
+
+
+def test_an_operator_live_run_is_not_charged_to_a_visitor(monkeypatch, fake_model):
+    _caps(monkeypatch, visitor=0, daily=0)
+    client = TestClient(app)
+    res = client.get("/api/results?live_llm=true", headers={"X-Operator-Key": OPERATOR_KEY})
+    data = res.json()
+    assert data["live_mode"] == "live"
+    assert len(fake_model.calls) == data["provenance_summary"]["live"] > 0
+    assert data["is_operator"] is True and data["live_budget_applies"] is False
+
+
+def test_redaction_leaves_operator_data_unchanged_in_memory(monkeypatch):
+    """Redaction returns a copy; the live queue an operator acts on keeps its recipient."""
+    with patch.dict(os.environ, {"DEBTOR_CONTACTS": json.dumps({"DEB-201": {"email": DEBTOR_EMAIL}})}):
+        _queue_item()
+        TestClient(app).get("/api/operator/queue")
+    assert _REVIEW_QUEUE["DEB-201"][0]["recipient_email"] == DEBTOR_EMAIL
