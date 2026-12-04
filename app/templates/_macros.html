@@ -1,0 +1,39 @@
+{#
+  Plates are the only coloured elements on the pages; tokens.css says what each colour means.
+  Strategy plates are a dark fill in a thin brass frame and Escalate alone is signal red.
+  The label is a display name; the enum value stays in data-strategy for scripts and tests.
+#}
+
+{% macro strategy_plate(name) -%}
+  {%- set key = (name or '') | string | trim -%}
+  {%- set labels = {
+    'WAIT': 'Wait',
+    'RECONCILE': 'Reconcile',
+    'REQUEST_PAYMENT': 'Request payment',
+    'OBTAIN_PROMISE': 'Obtain promise',
+    'NEGOTIATE_PARTIAL': 'Negotiate partial',
+    'RESOLVE_DISPUTE': 'Resolve dispute',
+    'ESCALATE': 'Escalate',
+    'HUMAN_HANDOFF': 'Human handoff'
+  } -%}
+  <span class="plate {{ 'plate-frame-signal' if key == 'ESCALATE' else 'plate-frame' }}" data-strategy="{{ key }}">{{ labels.get(key) or (key | replace('_', ' ') | lower | capitalize) }}</span>
+{%- endmacro %}
+
+{# Invoice lifecycle state. Paid and part paid are settled; a dispute is a held (blue) state. #}
+{% macro state_plate(status) -%}
+  {%- set key = (status or '') | string | trim -%}
+  {%- set classes = {
+    'OVERDUE': 'plate-route',
+    'PAID': 'plate-settled',
+    'PARTIALLY_PAID': 'plate-settled',
+    'PROMISED': 'plate-quiet',
+    'DISPUTED': 'plate-lock'
+  } -%}
+  {%- set labels = {'OVERDUE': 'Overdue', 'PAID': 'Paid', 'PARTIALLY_PAID': 'Part paid', 'PROMISED': 'Promised', 'DISPUTED': 'Disputed'} -%}
+  <span class="plate {{ classes.get(key, 'plate-quiet') }}">{{ labels.get(key) or (key | replace('_', ' ') | lower | capitalize) }}</span>
+{%- endmacro %}
+
+{# Aging ramps by how lit the plate is: quiet, outlined amber, solid amber. #}
+{% macro aging_plate(level, text) -%}
+  <span class="plate {{ {'low': 'plate-quiet', 'mid': 'plate-route', 'high': 'plate-route-solid'}.get(level, 'plate-quiet') }}">{{ text }}</span>
+{%- endmacro %}
