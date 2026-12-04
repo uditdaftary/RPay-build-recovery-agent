@@ -1399,7 +1399,12 @@ def results_page(
             "data": data,
             "seed": seed,
             "as_of": as_of,
-            "live_llm": live_llm,
+            # The current template badges "Live LLM (Gemini)" off this flag, so it is the
+            # truth (every model-path decision was live), not the request. A run that fell
+            # back to the stand-in, wholly or partway, must not wear the live badge.
+            "live_llm": data["is_live_llm"],
+            "live_requested": live_llm,
+            "live_mode": data["live_mode"],
             "portfolio": data["portfolio"],
             "comparative_metrics": data["comparative_metrics"],
             "strategy_distribution": data["strategy_distribution"],

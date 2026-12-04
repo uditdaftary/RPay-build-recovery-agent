@@ -135,7 +135,10 @@ class TestResultsUIAndAPI(unittest.TestCase):
             res_api = self.client.get("/api/results?live_llm=true")
             self.assertEqual(res_api.status_code, 200)
             self.assertFalse(res_api.json()["is_live_llm"])
-            self.assertEqual(self.client.get("/results?live_llm=true").status_code, 200)
+            page = self.client.get("/results?live_llm=true")
+            self.assertEqual(page.status_code, 200)
+            # Every decision was the stand-in, so the page must not wear the live badge.
+            self.assertNotIn("Live LLM (Gemini)", page.text)
             # A non-default seed is still a full experiment on demand, so it still needs a key.
             self.assertEqual(self.client.get("/api/results?live_llm=true&seed=7").status_code, 401)
 
