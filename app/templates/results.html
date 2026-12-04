@@ -753,7 +753,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js"></script>
+{% include "_anime.html" %}
 <script>
   const matrixData = {{ adjudication_matrix | tojson }};
 
@@ -783,18 +783,8 @@
         btn.setAttribute("aria-expanded", "true");
         btn.innerHTML = 'Close ' + chevronUpSvg;
       }
-      if (typeof anime !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        const box = detailsRow.querySelector('.details-box');
-        if (box) {
-          anime({
-            targets: box,
-            translateY: [-6, 0],
-            opacity: [0.7, 1],
-            duration: 220,
-            easing: 'easeOutCubic'
-          });
-        }
-      }
+      const box = detailsRow.querySelector('.details-box');
+      if (box) PayUpMotion.run(box, { translateY: [-6, 0], opacity: [0.7, 1], duration: 220 });
     }
   }
 
@@ -833,16 +823,14 @@
 
   // Staggered KPI card animation (respects prefers-reduced-motion)
   function initKPIAnimations() {
-    if (typeof anime !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      anime({
-        targets: '.stat-card',
-        translateY: [8, 0],
-        opacity: [0, 1],
-        delay: anime.stagger(40),
-        duration: 320,
-        easing: 'easeOutQuad'
-      });
-    }
+    if (!PayUpMotion.canAnimate()) return;
+    PayUpMotion.run('.stat-card', {
+      translateY: [8, 0],
+      opacity: [0, 1],
+      delay: anime.stagger(40),
+      duration: 320,
+      ease: 'outQuad'
+    });
   }
 
   if (document.readyState === 'loading') {
@@ -916,15 +904,7 @@
     } else {
       copyModal.setAttribute("open", "");
     }
-    if (typeof anime !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      anime({
-        targets: '#copy-modal',
-        scale: [0.96, 1],
-        opacity: [0, 1],
-        duration: 200,
-        easing: 'easeOutQuad'
-      });
-    }
+    PayUpMotion.run(copyModal, { scale: [0.96, 1], opacity: [0, 1], duration: 200, ease: 'outQuad' });
   }
 
   function closeCopyModal() {

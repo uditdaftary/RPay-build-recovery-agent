@@ -570,7 +570,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js"></script>
+{% include "_anime.html" %}
 <script>
   let killSwitchState = {{ 'true' if kill_switch_active else 'false' }};
   const operatorKey = {{ (operator_key | default('')) | tojson }};
@@ -610,32 +610,15 @@
     toast.appendChild(closeBtn);
     container.appendChild(toast);
 
-    if (typeof anime !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      anime({
-        targets: toast,
-        opacity: [0, 1],
-        translateY: [16, 0],
-        duration: 220,
-        easing: 'cubicBezier(0.16, 1, 0.3, 1)'
-      });
-    }
+    PayUpMotion.run(toast, { opacity: [0, 1], translateY: [16, 0], duration: 220 });
 
     setTimeout(() => {
       if (!toast.parentNode) return;
-      if (typeof anime !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        anime({
-          targets: toast,
-          opacity: [1, 0],
-          translateY: [0, 8],
-          duration: 220,
-          easing: 'easeInQuad',
-          complete: () => toast.remove()
-        });
-      } else {
-        toast.style.opacity = "0";
-        toast.style.transition = "opacity 0.2s ease";
-        setTimeout(() => toast.remove(), 200);
-      }
+      PayUpMotion.run(
+        toast,
+        { opacity: [1, 0], translateY: [0, 8], duration: 220, ease: 'inQuad' },
+        () => toast.remove()
+      );
     }, 4200);
   }
 
@@ -679,14 +662,7 @@
         `;
       }
 
-      if (typeof anime !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        anime({
-          targets: btn,
-          scale: [0.97, 1],
-          duration: 200,
-          easing: 'cubicBezier(0.16, 1, 0.3, 1)'
-        });
-      }
+      PayUpMotion.run(btn, { scale: [0.97, 1], duration: 200 });
     }
 
     if (desc) {
@@ -761,30 +737,7 @@
     const nextItemRow = detailsRow ? detailsRow.nextElementSibling : nextRow;
     const nextBtn = nextFocusCandidate || (nextItemRow ? nextItemRow.querySelector(".btn-approve, .btn-reject") : null);
 
-    if (typeof anime !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const targets = detailsRow ? [row, detailsRow] : [row];
-      anime({
-        targets: targets,
-        opacity: [1, 0],
-        translateX: [0, -12],
-        duration: 180,
-        easing: 'cubicBezier(0.16, 1, 0.3, 1)',
-        complete: () => {
-          if (detailsRow) detailsRow.remove();
-          row.remove();
-          updateQueueCount();
-          if (nextBtn && typeof nextBtn.focus === "function") {
-            nextBtn.focus();
-          } else {
-            const heading = document.getElementById("queue-heading");
-            if (heading) {
-              heading.setAttribute("tabindex", "-1");
-              heading.focus();
-            }
-          }
-        }
-      });
-    } else {
+    const finish = () => {
       if (detailsRow) detailsRow.remove();
       row.remove();
       updateQueueCount();
@@ -797,7 +750,13 @@
           heading.focus();
         }
       }
-    }
+    };
+
+    PayUpMotion.run(
+      detailsRow ? [row, detailsRow] : [row],
+      { opacity: [1, 0], translateX: [0, -12], duration: 180 },
+      finish
+    );
   }
 
   // Approval handler
@@ -852,15 +811,7 @@
       rejectDialog.setAttribute("open", "");
     }
 
-    if (typeof anime !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      anime({
-        targets: '#rejection-dialog',
-        opacity: [0, 1],
-        scale: [0.94, 1],
-        duration: 220,
-        easing: 'cubicBezier(0.16, 1, 0.3, 1)'
-      });
-    }
+    PayUpMotion.run(rejectDialog, { opacity: [0, 1], scale: [0.94, 1], duration: 220 });
 
     setTimeout(() => {
       if (rejectReasonInput) {
