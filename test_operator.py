@@ -325,17 +325,18 @@ class TestOperatorSurface(unittest.TestCase):
     def test_unauthorized_operator_access_returns_401(self):
         unauthed_client = TestClient(app)
 
-        # GET /operator
+        # GET /operator is a read-only view for visitors
         res = unauthed_client.get("/operator")
-        self.assertEqual(res.status_code, 401)
+        self.assertEqual(res.status_code, 200)
 
         # POST /api/operator/kill-switch
         res = unauthed_client.post("/api/operator/kill-switch", json={"active": True})
         self.assertEqual(res.status_code, 401)
 
-        # GET /api/operator/queue
+        # GET /api/operator/queue is readable, flagged as a visitor view
         res = unauthed_client.get("/api/operator/queue")
-        self.assertEqual(res.status_code, 401)
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.json()["is_operator"])
 
         # POST /api/operator/approve
         res = unauthed_client.post("/api/operator/approve", json={"debtor_id": "DEB-001"})
@@ -345,9 +346,10 @@ class TestOperatorSurface(unittest.TestCase):
         res = unauthed_client.post("/api/operator/reject", json={"debtor_id": "DEB-001"})
         self.assertEqual(res.status_code, 401)
 
-        # GET /api/operator/export
+        # GET /api/operator/export is readable, redacted
         res = unauthed_client.get("/api/operator/export")
-        self.assertEqual(res.status_code, 401)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.headers["x-operator-view"], "false")
 
     def test_authorized_operator_access_methods(self):
         # 1. Bearer token
@@ -405,10 +407,12 @@ class TestOperatorSurface(unittest.TestCase):
         with patch.dict(os.environ, {"OPERATOR_API_KEY": ""}):
             unconfigured_client = TestClient(app)
             unconfigured_client.headers["X-Operator-Key"] = "operator-secret-key"
+            # An unset key matches nothing: reads fall to the visitor view, writes fail closed.
             res = unconfigured_client.get("/api/operator/queue")
+            self.assertEqual(res.status_code, 200)
+            self.assertFalse(res.json()["is_operator"])
+            res = unconfigured_client.post("/api/operator/kill-switch", json={"active": True})
             self.assertEqual(res.status_code, 401)
-            res_html = unconfigured_client.get("/operator")
-            self.assertEqual(res_html.status_code, 401)
 
     def test_csv_export_neutralizes_formula_injection(self):
         from app.operator import export_audit_events

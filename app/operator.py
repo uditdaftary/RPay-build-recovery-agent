@@ -18,6 +18,7 @@ from typing import Any
 
 from app import audit, store
 from app.channels import dispatch_message
+from app.contacts import redact_contacts
 from app.messages import DraftedMessage
 
 _OPERATOR_LOCK = threading.Lock()
@@ -239,9 +240,14 @@ def _sanitize_csv_cell(val: Any) -> Any:
     return val
 
 
-def export_audit_events(format_type: str = "json") -> str:
-    """Export complete append-only audit trail in JSON or CSV format."""
+def export_audit_events(format_type: str = "json", *, redact: bool = False) -> str:
+    """Export complete append-only audit trail in JSON or CSV format.
+
+    `redact` scrubs contact details before formatting, for a reader without an operator key.
+    """
     events = audit.read_all()
+    if redact:
+        events = redact_contacts(events)
     if format_type.lower() == "csv":
         output = io.StringIO()
         standard_keys = ["event", "ts", "debtor_id", "invoice_id", "strategy", "reason", "error"]

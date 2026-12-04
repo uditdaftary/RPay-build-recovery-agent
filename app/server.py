@@ -14,10 +14,13 @@ closes the tab mid-redirect. Suppression therefore hangs off the webhook alone.
 """
 
 import contextvars
+import hashlib
 import hmac
 import json
 import logging
 import os
+import re
+import secrets
 import threading
 from collections import OrderedDict
 from copy import deepcopy
@@ -71,6 +74,85 @@ DISPUTE_EVIDENCE_MAP: dict[DisputeCategory, str] = {
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="PayUpPal")
+
+
+# ---------------------------------------------------------------------------
+# Visitor identity
+# ---------------------------------------------------------------------------
+#
+# Anyone with the link may ask for live model decisions, capped per visitor. The cap is
+# charged to a random id in an HMAC-signed cookie. Its own secret, not the operator key or
+# a Razorpay secret: one secret, one purpose, and rotating the operator key must not reset
+# every visitor's budget. A cookie that fails verification is treated as no cookie, so a
+# forged or edited id buys nothing but a fresh visitor - which the daily cap still bounds.
+
+VISITOR_COOKIE = "payuppal_visitor"
+VISITOR_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
+_VISITOR_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{22,64}")
+_SIGNATURE_PATTERN = re.compile(r"[0-9a-f]{64}")
+
+
+def _visitor_cookie_secret() -> bytes:
+    secret = os.getenv("VISITOR_COOKIE_SECRET", "").strip()
+    if len(secret) < 32:
+        raise RuntimeError(
+            "VISITOR_COOKIE_SECRET must be set to at least 32 characters. It signs the visitor "
+            "cookie the live-model budget is charged to. Generate one with "
+            "`python -c \"import secrets; print(secrets.token_urlsafe(48))\"`."
+        )
+    return secret.encode("utf-8")
+
+
+# Checked at import so a deployment without it fails on its first request, loudly, rather
+# than serving visitors an unsigned (and therefore unlimited) budget.
+_VISITOR_SECRET = _visitor_cookie_secret()
+
+
+def _visitor_signature(visitor_id: str) -> str:
+    return hmac.new(_VISITOR_SECRET, visitor_id.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def verified_visitor_id(cookie: str | None) -> str | None:
+    """The visitor id inside a cookie this server signed, or None."""
+    if not cookie or len(cookie) > 160:
+        return None
+    visitor_id, _, signature = cookie.rpartition(".")
+    if not _VISITOR_ID_PATTERN.fullmatch(visitor_id) or not _SIGNATURE_PATTERN.fullmatch(signature):
+        return None
+    if not hmac.compare_digest(signature, _visitor_signature(visitor_id)):
+        return None
+    return visitor_id
+
+
+def _is_https(request: Request) -> bool:
+    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    return request.url.scheme == "https" or forwarded == "https"
+
+
+@app.middleware("http")
+async def visitor_identity(request: Request, call_next):  # type: ignore[no-untyped-def]
+    cookie = request.cookies.get(VISITOR_COOKIE)
+    visitor_id = verified_visitor_id(cookie)
+    issue = visitor_id is None
+    if issue:
+        if cookie:
+            logger.warning("visitor cookie failed verification; issuing a new visitor id")
+        visitor_id = secrets.token_urlsafe(24)
+    request.state.visitor_id = visitor_id
+    response = await call_next(request)
+    if issue:
+        response.set_cookie(
+            VISITOR_COOKIE,
+            f"{visitor_id}.{_visitor_signature(visitor_id)}",
+            max_age=VISITOR_COOKIE_MAX_AGE,
+            httponly=True,
+            samesite="lax",
+            # Only over https: a Secure cookie is never sent back over plain http, which
+            # would make every local request a new visitor.
+            secure=_is_https(request),
+            path="/",
+        )
+    return response
 templates = Jinja2Templates(directory=str(PROJECT_ROOT / "app" / "templates"))
 
 def _load_invoices() -> dict[str, dict]:
@@ -866,10 +948,25 @@ def _extract_operator_key(request: Request) -> str | None:
     return None
 
 
-def verify_operator_auth(request: Request) -> str:
+def verified_operator_key(request: Request) -> str | None:
+    """The request's operator key if it matches `OPERATOR_API_KEY`, else None.
+
+    An unset `OPERATOR_API_KEY` matches nothing. Compared as bytes: `compare_digest` raises
+    on a non-ASCII str, which turned a malformed key into a 500.
+    """
     expected = os.getenv("OPERATOR_API_KEY", "").strip()
     key = _extract_operator_key(request)
-    if not expected or not key or not hmac.compare_digest(key, expected):
+    if not expected or not key:
+        return None
+    if not hmac.compare_digest(key.encode("utf-8"), expected.encode("utf-8")):
+        return None
+    return key
+
+
+def verify_operator_auth(request: Request) -> str:
+    """Gate for every route that changes state or dispatches. Fails closed."""
+    key = verified_operator_key(request)
+    if key is None:
         raise HTTPException(status_code=401, detail="Unauthorized operator access")
     return key
 
@@ -885,30 +982,35 @@ class ReviewActionRequest(BaseModel):
 
 @app.get("/operator", response_class=HTMLResponse)
 def operator_dashboard(request: Request) -> HTMLResponse:
-    """Render operator dashboard with live kill switch and review queue."""
-    # Authenticate before touching the store. Reading the queue first meant every
-    # anonymous request ran an unbounded SELECT over it and only then returned 401,
-    # which is unauthenticated database load on a publicly reachable deployment.
-    expected = os.getenv("OPERATOR_API_KEY", "").strip()
-    key = _extract_operator_key(request)
-    if not expected or not key or not hmac.compare_digest(key, expected):
-        return HTMLResponse(
-            "<h1>401 Unauthorized</h1><p>Invalid or missing operator credentials.</p>",
-            status_code=401,
-        )
+    """The operator console. Readable by anyone; only a key holder can act on it.
+
+    Without a key the page is a read-only view with contact details redacted. Every control
+    on it posts to a route behind `verify_operator_auth`, so rendering the buttons to a
+    visitor grants nothing; `is_operator` lets the template say so.
+    """
+    operator_key = verified_operator_key(request)
+    is_operator = operator_key is not None
     queue = get_review_queue()
+    window = _console_queue_window(queue)
+    # The decision log the console renders is the audit log itself, newest first. Read
+    # bounded rather than filtered after the fact: the log grows by a row per decision per
+    # run and the page shows 25 of them.
+    decisions = audit.read_recent("decision.made", OPERATOR_DECISION_LOG_SIZE)[::-1]
+    if not is_operator:
+        window = contacts.redact_contacts(window)
+        decisions = contacts.redact_contacts(decisions)
     return templates.TemplateResponse(
         request,
         "operator.html",
         {
             "kill_switch_active": is_kill_switch_active(),
-            "queue": _console_queue_window(queue),
+            "queue": window,
             "queue_total": len(queue),
-            "operator_key": key,
-            # The decision log the console renders is the audit log itself, newest first.
-            # Read bounded rather than filtered after the fact: the log grows by a row per
-            # decision per run and the page shows 25 of them.
-            "decisions": audit.read_recent("decision.made", OPERATOR_DECISION_LOG_SIZE)[::-1],
+            # Only a key that verified. Echoing whatever was supplied would write an attacker's
+            # string into the page's links and script.
+            "operator_key": operator_key,
+            "is_operator": is_operator,
+            "decisions": decisions,
             "audit_log_ephemeral": audit.ephemeral_fallback_active(),
         },
     )
@@ -924,9 +1026,13 @@ def toggle_kill_switch(
 
 
 @app.get("/api/operator/queue")
-def list_review_queue(_: str = Depends(verify_operator_auth)) -> JSONResponse:
-    """Return all pending review-first actions."""
-    return JSONResponse({"queue": get_review_queue()})
+def list_review_queue(request: Request) -> JSONResponse:
+    """Return all pending review-first actions; contact details redacted without a key."""
+    is_operator = verified_operator_key(request) is not None
+    queue = get_review_queue()
+    return JSONResponse(
+        {"queue": queue if is_operator else contacts.redact_contacts(queue), "is_operator": is_operator}
+    )
 
 
 @app.post("/api/operator/approve")
@@ -955,13 +1061,23 @@ def reject_action(
 
 
 @app.get("/api/operator/export")
-def export_audit_log(
-    format: str = "json", _: str = Depends(verify_operator_auth)
-) -> Response:
-    """Export complete audit trail in JSON or CSV format."""
-    exported = export_audit_events(format_type=format)
-    media_type = "application/json" if format.lower() == "json" else "text/csv"
-    headers = {"Content-Disposition": f'attachment; filename="audit_events.{format.lower()}"'}
+def export_audit_log(request: Request, format: str = "json") -> Response:
+    """Export the audit trail as JSON or CSV; contact details redacted without a key.
+
+    The body stays a bare list of events (JSON) or rows (CSV), so `is_operator` travels in
+    the `X-Operator-View` header rather than reshaping the file.
+    """
+    format_type = format.lower()
+    # Validated, not passed through: it is interpolated into Content-Disposition.
+    if format_type not in ("json", "csv"):
+        raise HTTPException(status_code=400, detail="format must be json or csv")
+    is_operator = verified_operator_key(request) is not None
+    exported = export_audit_events(format_type=format_type, redact=not is_operator)
+    media_type = "application/json" if format_type == "json" else "text/csv"
+    headers = {
+        "Content-Disposition": f'attachment; filename="audit_events.{format_type}"',
+        "X-Operator-View": "true" if is_operator else "false",
+    }
     return Response(content=exported, media_type=media_type, headers=headers)
 
 
