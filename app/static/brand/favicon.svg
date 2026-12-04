@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="pmf-title">
+  <title id="pmf-title">PayUpPal</title>
+  <rect width="64" height="64" rx="8" fill="#26302B"/>
+  <defs>
+    <!-- The dark ring and the lever gap are cut out of the P, so they show whatever is behind. -->
+    <mask id="pmf-cut">
+      <rect width="64" height="64" fill="#fff"/>
+      <circle cx="32" cy="23.5" r="13.5" fill="#000"/>
+      <polygon points="34.96,24.41 29.04,22.59 5.65,99.1 11.57,100.91" fill="#000"/>
+    </mask>
+  </defs>
+  <path d="M7 6H45A12 12 0 0 1 57 18V22A12 12 0 0 1 45 34H32V58H7Z" fill="#E8E6DF" mask="url(#pmf-cut)"/>
+  <circle cx="32" cy="23.5" r="8.6" fill="#F0B429"/>
+</svg>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="pm-title">
+  <title id="pm-title">PayUpPal</title>
+  <defs>
+    <!-- The dark ring and the lever gap are cut out of the P, so they show whatever is behind. -->
+    <mask id="pm-cut">
+      <rect width="64" height="64" fill="#fff"/>
+      <circle cx="30.5" cy="23.5" r="10.5" fill="#000"/>
+      <polygon points="32.29,24.13 28.71,22.87 2,98.28 5.59,99.55" fill="#000"/>
+    </mask>
+  </defs>
+  <path d="M10 7H43A11 11 0 0 1 54 18V22.5A11 11 0 0 1 43 33.5H30V57H10Z" fill="#E8E6DF" mask="url(#pm-cut)"/>
+  <circle cx="30.5" cy="23.5" r="7.2" fill="#F0B429"/>
+</svg>
