@@ -1,0 +1,603 @@
+/*
+ * Components. Every surface is machined: squared corners, flat fills, hairline edges.
+ * Plates are the only coloured elements; see tokens.css for what each colour means.
+ */
+
+/* ---- Buttons ----------------------------------------------------------------
+   .btn is the outline default. Primary is the lit route, lock is for actions that
+   lock the frame (engaging the kill switch, confirming a rejection). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  font: inherit;
+  font-size: var(--step-dense);
+  font-weight: var(--weight-strong);
+  line-height: 1.2;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  cursor: pointer;
+  text-decoration: none;
+  user-select: none;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.btn:hover {
+  background: var(--raised-hover);
+  border-color: var(--text);
+  color: var(--text-strong);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn[aria-busy="true"] {
+  cursor: progress;
+}
+
+.btn-primary {
+  background: var(--route);
+  border-color: var(--route);
+  color: var(--on-route);
+}
+
+.btn-primary:hover {
+  background: var(--route-hover);
+  border-color: var(--route-hover);
+  color: var(--on-route);
+}
+
+.btn-secondary {
+  background: transparent;
+}
+
+.btn-quiet {
+  border-color: transparent;
+  color: var(--text-muted);
+  padding: 0 var(--space-3);
+}
+
+.btn-quiet:hover {
+  background: var(--raised-hover);
+  border-color: transparent;
+}
+
+.btn-lock {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--on-signal);
+}
+
+.btn-lock:hover {
+  background: var(--signal-hover);
+  border-color: var(--signal-hover);
+  color: var(--on-signal);
+}
+
+.btn-sm {
+  min-height: 36px;
+  padding: 0 var(--space-3);
+}
+
+.btn-lg {
+  min-height: 52px;
+  padding: 0 var(--space-5);
+  font-size: var(--step-1);
+}
+
+@media (pointer: coarse) {
+  .btn-sm {
+    min-height: 44px;
+  }
+}
+
+/* ---- Plates -----------------------------------------------------------------
+   A plate is a small machined label. Brass plates carry numbers; the rest carry
+   state. Sentence case, no tracking. */
+.plate {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  font-family: var(--font-label);
+  font-size: var(--step-label);
+  font-weight: var(--weight-strong);
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.plate-brass {
+  background: var(--brass);
+  border-color: var(--brass-edge);
+  color: var(--on-brass);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+
+/* Strategy plates: a dark fill in a thin brass frame. Escalate is the only red one. */
+.plate-frame {
+  background: var(--lever);
+  border-color: var(--brass);
+  color: var(--text-strong);
+}
+
+.plate-frame-signal {
+  background: var(--signal);
+  border-color: var(--brass);
+  color: var(--on-signal);
+}
+
+.plate-lock {
+  background: var(--lock);
+  border-color: var(--lock);
+  color: var(--on-lock);
+}
+
+.plate-signal {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--on-signal);
+}
+
+.plate-route {
+  border-color: var(--route);
+  color: var(--route);
+}
+
+.plate-route-solid {
+  background: var(--route);
+  border-color: var(--route);
+  color: var(--on-route);
+}
+
+.plate-settled {
+  background: var(--settled-tint);
+  border-color: var(--settled);
+  color: var(--settled);
+}
+
+.plate-quiet {
+  border-color: var(--hairline);
+  color: var(--text-muted);
+}
+
+.plate-lg {
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--step-1);
+}
+
+.plate-xl {
+  padding: var(--space-1) var(--space-4);
+  font-size: var(--step-5);
+  line-height: 1.2;
+  border-radius: var(--radius);
+}
+
+/* ---- Panels ----------------------------------------------------------------- */
+.panel {
+  padding: var(--space-5);
+  background: var(--raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+.panel + .panel {
+  margin-top: var(--space-4);
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.section-title {
+  font-size: var(--step-2);
+}
+
+.section-note {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+/* ---- Forms ------------------------------------------------------------------ */
+label,
+.label {
+  display: block;
+  font-size: var(--step-dense);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px var(--space-3);
+  font: inherit;
+  font-size: var(--step-0);
+  color: var(--text-strong);
+  background: var(--ground-deep);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+textarea {
+  min-height: 96px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  border-color: var(--text);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--route);
+  cursor: pointer;
+}
+
+::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+[aria-invalid="true"] {
+  border-color: var(--fault);
+}
+
+.field-hint {
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.field-count {
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+  font-variant-numeric: tabular-nums;
+}
+
+.field-error {
+  color: var(--fault);
+  font-size: var(--step-dense);
+}
+
+/* Result of a form action. Written by script, so it is hidden until it has text.
+   Errors use --fault, never signal red: a failed submit is not a locked lever. */
+.status {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--step-dense);
+  line-height: var(--leading-dense);
+  white-space: pre-line;
+  color: var(--text);
+  background: var(--ground-deep);
+  border-left: 3px solid var(--edge);
+  border-radius: var(--radius-sm);
+  animation: status-in var(--duration) var(--ease-out);
+}
+
+.status:empty {
+  display: none;
+}
+
+.status.ok {
+  color: var(--settled);
+  background: var(--settled-tint);
+  border-left-color: var(--settled);
+}
+
+.status.err {
+  color: var(--fault);
+  background: var(--fault-tint);
+  border-left-color: var(--fault);
+}
+
+@keyframes status-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- Tables ----------------------------------------------------------------- */
+.table-wrap {
+  overflow-x: auto;
+  background: var(--raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+.table {
+  width: 100%;
+  text-align: left;
+  font-size: var(--step-dense);
+  line-height: var(--leading-dense);
+}
+
+.table th {
+  padding: 10px 14px;
+  font-family: var(--font-label);
+  font-size: var(--step-label);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+  color: var(--text-muted);
+  background: var(--ground-deep);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.table td {
+  padding: 10px 14px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tbody tr:hover {
+  background: var(--raised-hover);
+}
+
+.table .num {
+  text-align: right;
+}
+
+/* ---- Chips and callouts ------------------------------------------------------ */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  font-size: var(--step-label);
+  color: var(--text-muted);
+  background: var(--ground-deep);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.chip strong {
+  color: var(--text-strong);
+}
+
+.callout {
+  padding: var(--space-3) var(--space-4);
+  background: var(--ground-deep);
+  border-left: 3px solid var(--edge);
+  border-radius: var(--radius-sm);
+}
+
+.callout-fault {
+  border-left-color: var(--fault);
+}
+
+.callout-settled {
+  border-left-color: var(--settled);
+}
+
+.callout-route {
+  border-left-color: var(--route);
+}
+
+.callout > .callout-title {
+  margin-bottom: var(--space-1);
+  font-size: var(--step-dense);
+}
+
+/* ---- Empty, loading and error states ----------------------------------------
+   Loading is a busy region, not motion: set aria-busy and show the label. */
+.state {
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.state-title {
+  color: var(--text-strong);
+  font-size: var(--step-0);
+  font-weight: var(--weight-strong);
+}
+
+.state-error {
+  text-align: left;
+  color: var(--fault);
+  background: var(--fault-tint);
+  border-left: 3px solid var(--fault);
+}
+
+.state[aria-busy="true"] {
+  cursor: progress;
+}
+
+/* ---- Disclosure ------------------------------------------------------------- */
+summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: var(--weight-strong);
+  color: var(--text-strong);
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::before {
+  content: "";
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--text-muted);
+  border-bottom: 2px solid var(--text-muted);
+  transform: rotate(-45deg);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+details[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+/* ---- Drafted message text --------------------------------------------------- */
+.pre-block {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--step-dense);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  color: var(--text);
+  background: var(--ground-deep);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+}
+
+/* ---- Dialog ----------------------------------------------------------------- */
+.dialog {
+  width: calc(100% - 32px);
+  max-width: 520px;
+  max-height: 90vh;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+}
+
+.dialog-wide {
+  max-width: 680px;
+}
+
+.dialog::backdrop {
+  background: var(--backdrop);
+}
+
+.dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.dialog-body {
+  max-height: calc(90vh - 72px);
+  padding: var(--space-5);
+  overflow-y: auto;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+/* ---- Toasts ----------------------------------------------------------------- */
+.toast-container {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  max-width: 440px;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--step-dense);
+  color: var(--text-strong);
+  background: var(--raised-hover);
+  border: 1px solid var(--edge);
+  border-left-width: 3px;
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+  pointer-events: auto;
+}
+
+.toast.success {
+  border-left-color: var(--settled);
+}
+
+.toast.error {
+  border-left-color: var(--fault);
+}
+
+.toast.info {
+  border-left-color: var(--route);
+}
+
+@media (max-width: 480px) {
+  .toast-container {
+    right: var(--space-3);
+    left: var(--space-3);
+    bottom: var(--space-3);
+  }
+
+  .toast {
+    max-width: none;
+  }
+}
