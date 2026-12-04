@@ -908,7 +908,9 @@ def raise_dispute(body: DisputeRequest) -> JSONResponse:
 
 
 class MandateWebhookSimulateRequest(BaseModel):
-    mandate_id: str
+    # Bounded: the route is public, it writes this string into the audit log, and that log
+    # is now readable by anyone through the operator export.
+    mandate_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
     failure_code: MandateFailureCode
     failure_date: date | None = None
 

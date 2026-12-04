@@ -103,7 +103,7 @@ PUBLIC_POSTS = {
     "/api/razorpay/webhook",  # signature-verified webhook
     "/api/promise",  # debtor door
     "/api/dispute",  # debtor door
-    "/api/mandate/simulate-webhook",  # stateless planner
+    "/api/mandate/simulate-webhook",  # demo planner; writes one bounded audit row
 }
 
 
@@ -135,6 +135,14 @@ def test_mutating_operator_routes_refuse_a_visitor(path: str, body: dict, key: s
     assert res.status_code == 401
     assert not is_kill_switch_active()
     assert len(_REVIEW_QUEUE.get("DEB-201", [])) == 1
+
+
+def test_the_public_mandate_simulator_rejects_unbounded_ids():
+    client = TestClient(app)
+    body = {"failure_code": "INSUFFICIENT_FUNDS"}
+    assert client.post("/api/mandate/simulate-webhook", json={**body, "mandate_id": "m" * 65}).status_code == 422
+    assert client.post("/api/mandate/simulate-webhook", json={**body, "mandate_id": "<script>"}).status_code == 422
+    assert client.post("/api/mandate/simulate-webhook", json={**body, "mandate_id": "man_101"}).status_code == 200
 
 
 def test_mutations_fail_closed_when_no_operator_key_is_configured(monkeypatch):
