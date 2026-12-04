@@ -22,7 +22,7 @@ import os
 import re
 import secrets
 import threading
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from copy import deepcopy
 from datetime import date, timedelta
 
@@ -33,7 +33,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
-from app import audit, config, contacts, razorpay_gateway, replay, store
+from app import audit, config, contacts, llm, razorpay_gateway, replay, store
 from app.config import PROJECT_ROOT, business_today
 from app.contact_history import MAX_PROMISE_WINDOWS_WITHOUT_SETTLEMENT
 from app.disputes import (
@@ -57,7 +57,8 @@ from app.operator import (
     reject_review_item,
     set_kill_switch,
 )
-from run_experiment import isolated_audit_log, run_experiment
+from app.strategist import POLICY_RULE
+from run_experiment import _deterministic_mock_llm, isolated_audit_log, run_experiment
 
 DISPUTE_EVIDENCE_MAP: dict[DisputeCategory, str] = {
     DisputeCategory.GOODS_SERVICES: "Inspection Report / Lorry Receipt (LR) Copy / Damage Photos",
@@ -1151,23 +1152,65 @@ _RESULTS_CACHE: OrderedDict[tuple[int, str], dict[str, object]] = OrderedDict()
 _RESULTS_CACHE_MAX = 8
 
 
-def _require_default_results_params(request: Request, seed: int, as_of: str, live_llm: bool) -> None:
+def _require_default_results_params(request: Request, seed: int, as_of: str) -> None:
     """Anything beyond the published demo run costs a full experiment, so it needs a key.
 
-    `live_llm` spends real model budget; a non-default `seed` or `as_of` spends CPU and a
-    cache slot. All three are unauthenticated query parameters, so they are gated together
-    rather than one at a time.
+    A non-default `seed` or `as_of` spends CPU and a cache slot. `live_llm` is open to
+    visitors: it spends model budget, and that is bounded per visitor and per day by
+    `llm.visitor_budget` instead of by the key.
     """
-    if live_llm or seed != DEFAULT_RESULTS_SEED or as_of != DEFAULT_RESULTS_AS_OF:
+    if seed != DEFAULT_RESULTS_SEED or as_of != DEFAULT_RESULTS_AS_OF:
         verify_operator_auth(request)
+
+
+def _decision_provenance(decisions: list, *, replayed: bool) -> dict[str, object]:
+    """Which decisions a live model made, and why the rest were not.
+
+    `live_mode` ignores policy-rule decisions (an opted-out debtor is decided by a rule in
+    either mode), so a fully live run reads "live" and a run that ran out of budget partway
+    reads "mixed" rather than claiming to be either.
+    """
+    reasons = Counter(d.offline_reason for d in decisions if not d.live)
+    live = sum(1 for d in decisions if d.live)
+    model_path_offline = sum(n for reason, n in reasons.items() if reason != POLICY_RULE)
+    if live and model_path_offline:
+        mode = "mixed"
+    elif live:
+        mode = "live"
+    else:
+        mode = "offline"
+    return {
+        "live_mode": mode,
+        "replayed": replayed,
+        "provenance_summary": {
+            "live": live,
+            "offline": len(decisions) - live,
+            "offline_reasons": dict(sorted(reasons.items())),
+        },
+        "decision_provenance": [
+            {
+                "debtor_id": d.debtor_id,
+                "strategy": d.strategy.value,
+                "live": d.live,
+                "offline_reason": d.offline_reason,
+            }
+            for d in decisions
+        ],
+    }
 
 
 def get_results_data(
     seed: int = 42,
     as_of: str = "2026-08-26",
     live_llm: bool = False,
+    visitor_id: str | None = None,
 ) -> dict[str, object]:
-    """Execute evaluation run and return enriched benchmark results."""
+    """Execute evaluation run and return enriched benchmark results.
+
+    A live run with `visitor_id` is charged to that visitor's budget and falls back to the
+    deterministic stand-in, labelled offline, once the budget or the day's cap runs out.
+    `visitor_id=None` is an operator run and is not budgeted.
+    """
     cache_key = (seed, as_of)
     if not live_llm and cache_key in _RESULTS_CACHE:
         # A copy, not the stored dict. Handing out the cached object makes every caller a
@@ -1178,9 +1221,14 @@ def get_results_data(
         # A live run costs real model budget and is not repeatable — asked again on the same
         # seed the model can escalate a different account — so a captured run for this seed
         # is replayed rather than re-asked. Absent a capture, it runs for real.
-        exp = (replay.load(seed, as_of) if live_llm else None) or run_experiment(
-            seed=seed, as_of=as_of, live_llm=live_llm
-        )
+        exp = replay.load(seed, as_of) if live_llm else None
+        replayed = exp is not None
+        if exp is None:
+            if live_llm and visitor_id is not None:
+                with llm.visitor_budget(visitor_id, standin=_deterministic_mock_llm):
+                    exp = run_experiment(seed=seed, as_of=as_of, live_llm=True)
+            else:
+                exp = run_experiment(seed=seed, as_of=as_of, live_llm=live_llm)
 
         ledger = generate(seed=seed)
         if as_of:
@@ -1234,12 +1282,19 @@ def get_results_data(
                 "why_baseline_erred": details.get("why_baseline_erred", ""),
                 "why_agent_won": details.get("why_agent_won", ""),
                 "drafted_copy_preview": copy_preview,
+                "agent_live": agent_dec.live if agent_dec else None,
+                "agent_offline_reason": agent_dec.offline_reason if agent_dec else None,
             })
 
+        provenance = _decision_provenance(exp.agent_decisions, replayed=replayed)
         res_data = {
             "seed": exp.seed,
             "as_of": exp.as_of,
-            "is_live_llm": exp.is_live_llm,
+            # True only when every model-path decision came from the live model: a run that
+            # fell back to the stand-in partway must not be presented as live.
+            "is_live_llm": provenance["live_mode"] == "live",
+            "live_requested": live_llm,
+            **provenance,
             "portfolio": {
                 "total_book_value_paise": exp.portfolio.total_book_value_paise,
                 "total_book_value_inr": exp.portfolio.book_value_inr,
@@ -1264,6 +1319,21 @@ def get_results_data(
         return res_data
 
 
+def _budget_holder(request: Request, viewer: dict[str, object]) -> str | None:
+    """The visitor a live run is charged to; None for an operator, who is not budgeted."""
+    return None if viewer["is_operator"] else request.state.visitor_id
+
+
+def _viewer_fields(request: Request) -> dict[str, object]:
+    """Who is asking and what live-model budget they have, for the results JSON and page."""
+    is_operator = verified_operator_key(request) is not None
+    budget = llm.budget_status(request.state.visitor_id)
+    if is_operator:
+        # An operator's live runs are not charged to a visitor budget.
+        budget["live_available"] = bool(config.GOOGLE_API_KEY and llm.model_chain())
+    return {"is_operator": is_operator, "live_budget_applies": not is_operator, **budget}
+
+
 @app.get("/api/results")
 def get_api_results(
     request: Request,
@@ -1279,11 +1349,15 @@ def get_api_results(
             date.fromisoformat(as_of)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Invalid as_of date parameter: {exc}") from exc
-    _require_default_results_params(request, seed, as_of, live_llm)
+    _require_default_results_params(request, seed, as_of)
 
+    viewer = _viewer_fields(request)
     try:
-        data = get_results_data(seed=seed, as_of=as_of, live_llm=live_llm)
-        return JSONResponse(data)
+        data = get_results_data(
+            seed=seed, as_of=as_of, live_llm=live_llm, visitor_id=_budget_holder(request, viewer)
+        )
+        # Budget read after the run, so the figure reflects what this request spent.
+        return JSONResponse({**data, **_viewer_fields(request)})
     except Exception as exc:
         logger.exception("Failed to compute benchmark results: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -1303,15 +1377,19 @@ def results_page(
             date.fromisoformat(as_of)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Invalid as_of date parameter: {exc}") from exc
-    _require_default_results_params(request, seed, as_of, live_llm)
+    _require_default_results_params(request, seed, as_of)
 
+    viewer = _viewer_fields(request)
     try:
-        data = get_results_data(seed=seed, as_of=as_of, live_llm=live_llm)
+        data = get_results_data(
+            seed=seed, as_of=as_of, live_llm=live_llm, visitor_id=_budget_holder(request, viewer)
+        )
+        viewer = _viewer_fields(request)
     except Exception as exc:
         logger.exception("Failed to load results page data: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    operator_key = _extract_operator_key(request)
+    operator_key = verified_operator_key(request)
     return templates.TemplateResponse(
         request,
         "results.html",
@@ -1325,6 +1403,9 @@ def results_page(
             "strategy_distribution": data["strategy_distribution"],
             "adjudication_matrix": data["adjudication_matrix"],
             "operator_key": operator_key,
+            # is_operator, live_budget_applies, cap_usd, remaining_usd, daily_cap_usd,
+            # daily_remaining_usd, live_available
+            **viewer,
         },
     )
 
