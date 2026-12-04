@@ -578,6 +578,31 @@ details[open] > summary::before {
   pointer-events: auto;
 }
 
+.toast-body {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-4)) calc(-1 * var(--space-3)) 0;
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.toast-close:hover {
+  color: var(--text-strong);
+}
+
 .toast.success {
   border-left-color: var(--settled);
 }
