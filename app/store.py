@@ -383,7 +383,7 @@ def reserve_live_spend(
     try:
         with pool.connection() as conn, conn.transaction():
             conn.execute(
-                "INSERT INTO llm_spend_daily (day) VALUES (%s) ON CONFLICT DO NOTHING", (day,)
+                "INSERT INTO llm_spend_daily (day) VALUES (%s::date) ON CONFLICT DO NOTHING", (day,)
             )
             conn.execute(
                 "INSERT INTO llm_spend_visitor (visitor_id) VALUES (%s) ON CONFLICT DO NOTHING",
@@ -391,7 +391,7 @@ def reserve_live_spend(
             )
             if conn.execute(
                 "UPDATE llm_spend_daily SET spent_micro_usd = spent_micro_usd + %s "
-                "WHERE day = %s AND spent_micro_usd + %s <= %s RETURNING spent_micro_usd",
+                "WHERE day = %s::date AND spent_micro_usd + %s <= %s RETURNING spent_micro_usd",
                 (amount_micro_usd, day, amount_micro_usd, daily_cap_micro_usd),
             ).fetchone() is None:
                 raise _Refused(DAILY_BUDGET_EXHAUSTED)
@@ -403,7 +403,7 @@ def reserve_live_spend(
                 raise _Refused(VISITOR_BUDGET_EXHAUSTED)
             conn.execute(
                 "INSERT INTO llm_spend_reservation (id, visitor_id, day, reserved_micro_usd) "
-                "VALUES (%s, %s, %s, %s)",
+                "VALUES (%s, %s, %s::date, %s)",
                 (reservation_id, visitor_id, day, amount_micro_usd),
             )
     except _Refused as refused:
@@ -468,7 +468,7 @@ def live_spend(visitor_id: str, day: str) -> tuple[int, int]:
             "SELECT spent_micro_usd FROM llm_spend_visitor WHERE visitor_id = %s", (visitor_id,)
         ).fetchone()
         daily = conn.execute(
-            "SELECT spent_micro_usd FROM llm_spend_daily WHERE day = %s", (day,)
+            "SELECT spent_micro_usd FROM llm_spend_daily WHERE day = %s::date", (day,)
         ).fetchone()
     return (visitor[0] if visitor else 0), (daily[0] if daily else 0)
 
