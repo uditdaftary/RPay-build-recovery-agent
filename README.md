@@ -180,7 +180,7 @@ python -m app.ledger --seed 42 --check  # ledger self-check
 python verify_all.py                    # tests, ruff, ledger fingerprint, benchmark, leak scan
 ```
 
-To run the web app:
+To run the web app, first add `VISITOR_COOKIE_SECRET` to `.env`. The app refuses to start without it. Generate one with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
 ```bash
 python -m uvicorn app.server:app --reload --port 8000
@@ -190,18 +190,32 @@ python -m uvicorn app.server:app --reload --port 8000
 |---|---|
 | `/` | Landing page and live demo link |
 | `/r/{invoice_id}` | Debtor resolution page: pay, promise or dispute |
-| `/operator` | Review queue, kill switch, decision log, audit export (needs `OPERATOR_API_KEY`) |
-| `/results` | Benchmark dashboard |
+| `/operator` | Review queue, kill switch state, decision log, audit export. Readable by anyone; contact details are redacted without a key |
+| `/api/operator/queue`, `/api/operator/export` | The same data as JSON or CSV, under the same redaction |
+| `POST /api/operator/kill-switch`, `/approve`, `/reject` | The only operator actions. Each needs `OPERATOR_API_KEY`; without it they return 401 |
+| `/results` | Benchmark dashboard. `?live_llm=true` asks Gemini, charged to the visitor's budget; any other `seed` or `as_of` needs the operator key |
 | `/health` | Health check |
 
-Anything beyond the offline benchmark needs real configuration. Every variable is documented in `.env.example`.
+### Visitor mode
+
+The site is meant to be opened by anyone with the link. A visitor without the operator key can read everything the operator sees, minus contact details, and can change nothing.
+
+Live model decisions are open to visitors too, with a spend limit. Each visitor gets a random id in a signed, `HttpOnly`, `SameSite=Lax` cookie. Every live call reserves its worst-case cost before it is made: the prompt's byte length plus the output ceiling (which includes thinking tokens), at the model's price. It then settles to the billed usage. A visitor is capped at USD 0.15 for the cookie's lifetime, and all visitors together at USD 1.00 per UTC day. Once a reservation is refused, the rest of that run is answered by the deterministic stand-in.
+
+Every decision says which it was. `/api/results` returns `live_mode` (`live`, `offline` or `mixed`), a per-decision `decision_provenance` list with `live` and `offline_reason`, and the visitor's `cap_usd`, `remaining_usd` and `live_available`. An operator's live runs are not charged to a visitor budget.
+
+Anything beyond the offline benchmark needs real configuration. The table lists every variable; `.env.example` carries longer notes for most of them, but not yet for the visitor-mode variables.
 
 | Variable | Needed for |
 |---|---|
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Real checkout (Razorpay test mode) |
 | `RAZORPAY_WEBHOOK_SECRET` | Verifying `payment.captured` webhooks |
 | `GOOGLE_API_KEY`, `LLM_MODEL`, `LLM_FALLBACK_MODELS` | `--live-llm` and live strategist decisions |
-| `OPERATOR_API_KEY` | Operator console. No default; unset returns 401 |
+| `OPERATOR_API_KEY` | Operator actions and unredacted views. No default; unset, every action returns 401 and every view is redacted |
+| `VISITOR_COOKIE_SECRET` | Signing the visitor cookie the live budget is charged to. At least 32 characters. **Required: the web app refuses to start without it** |
+| `LIVE_LLM_VISITOR_BUDGET_USD` | Live-model spend per visitor (default `0.15`) |
+| `LIVE_LLM_DAILY_BUDGET_USD` | Live-model spend across all visitors per UTC day (default `1.00`) |
+| `LIVE_LLM_MAX_OUTPUT_TOKENS` | Output ceiling on a budgeted call, thinking included (default `8192`) |
 | `DATABASE_URL` | Postgres for the audit log, invoice state, kill switch and review queue. Unset, these use a local file and process memory |
 | `SEND_MODE`, `RESEND_API_KEY`, `FROM_EMAIL`, `ALLOWED_RECIPIENT` | Live email. Every message is redirected to the one allowlisted address |
 
