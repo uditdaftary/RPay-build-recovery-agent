@@ -198,6 +198,7 @@ fieldset {
 }
 
 .nav-link {
+  position: relative; /* contains the sr-only text, which would otherwise widen the page */
   display: inline-flex;
   align-items: center;
   min-height: 44px;

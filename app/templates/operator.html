@@ -45,12 +45,11 @@
   /* Master kill switch. Running is the lit route; engaged is the locked state. */
   .kill-switch-card {
     margin-bottom: var(--space-6);
-    border-left: 4px solid var(--route);
-    transition: border-color var(--duration) var(--ease-out), background-color var(--duration) var(--ease-out);
+    transition: border-color var(--duration) var(--ease-out), box-shadow var(--duration) var(--ease-out);
   }
 
   .kill-switch-card.halted {
-    border-left-color: var(--signal);
+    border-color: var(--signal);
     box-shadow: inset 0 0 0 1px var(--signal);
   }
 
@@ -220,6 +219,7 @@
 
   .timeline-node {
     position: relative;
+    overflow-wrap: anywhere;
     padding: var(--space-4);
     background: var(--ground-deep);
     border: 1px solid var(--hairline);
@@ -324,6 +324,11 @@
     .kill-switch-layout {
       flex-direction: column;
       align-items: stretch;
+    }
+
+    /* The 480px basis is a width in the row layout and would become a height here. */
+    .kill-switch-info {
+      flex: 0 0 auto;
     }
 
     .btn-actuator {

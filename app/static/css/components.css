@@ -315,8 +315,8 @@ input[type="radio"] {
   white-space: pre-line;
   color: var(--text);
   background: var(--ground-deep);
-  border-left: 3px solid var(--edge);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
   animation: status-in var(--duration) var(--ease-out);
 }
 
@@ -327,13 +327,13 @@ input[type="radio"] {
 .status.ok {
   color: var(--settled);
   background: var(--settled-tint);
-  border-left-color: var(--settled);
+  border-color: var(--settled);
 }
 
 .status.err {
   color: var(--fault);
   background: var(--fault-tint);
-  border-left-color: var(--fault);
+  border-color: var(--fault);
 }
 
 @keyframes status-in {
@@ -405,22 +405,23 @@ input[type="radio"] {
 }
 
 .callout {
+  overflow-wrap: anywhere; /* model errors can carry long URLs */
   padding: var(--space-3) var(--space-4);
   background: var(--ground-deep);
-  border-left: 3px solid var(--edge);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
 }
 
 .callout-fault {
-  border-left-color: var(--fault);
+  border-color: var(--fault);
 }
 
 .callout-settled {
-  border-left-color: var(--settled);
+  border-color: var(--settled);
 }
 
 .callout-route {
-  border-left-color: var(--route);
+  border-color: var(--route);
 }
 
 /* ---- Empty, loading and error states ----------------------------------------
@@ -442,7 +443,8 @@ input[type="radio"] {
   text-align: left;
   color: var(--fault);
   background: var(--fault-tint);
-  border-left: 3px solid var(--fault);
+  border: 1px solid var(--fault);
+  border-radius: var(--radius);
 }
 
 .state[aria-busy="true"] {
@@ -482,6 +484,7 @@ details[open] > summary::before {
 
 /* ---- Drafted message text --------------------------------------------------- */
 .pre-block {
+  overflow-wrap: anywhere;
   margin: 0;
   padding: var(--space-3) var(--space-4);
   font-family: var(--font-mono);
@@ -562,7 +565,6 @@ details[open] > summary::before {
   color: var(--text-strong);
   background: var(--raised-hover);
   border: 1px solid var(--edge);
-  border-left-width: 3px;
   border-radius: var(--radius);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
   pointer-events: auto;
@@ -594,15 +596,15 @@ details[open] > summary::before {
 }
 
 .toast.success {
-  border-left-color: var(--settled);
+  border-color: var(--settled);
 }
 
 .toast.error {
-  border-left-color: var(--fault);
+  border-color: var(--fault);
 }
 
 .toast.info {
-  border-left-color: var(--route);
+  border-color: var(--route);
 }
 
 @media (max-width: 480px) {
