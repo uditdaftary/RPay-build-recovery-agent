@@ -224,7 +224,7 @@ fieldset {
 
 .site-footer {
   margin-top: auto;
-  padding: var(--space-5);
+  padding: var(--space-5) 0;
   border-top: 1px solid var(--hairline);
   background: var(--ground-deep);
   color: var(--text-muted);
@@ -234,6 +234,7 @@ fieldset {
 .site-footer__inner {
   max-width: 1200px;
   margin: 0 auto;
+  padding: 0 var(--space-5);
 }
 
 .site-footer a {
