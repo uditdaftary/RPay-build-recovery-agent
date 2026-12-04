@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -165,7 +166,7 @@ def _queue_item() -> None:
         tone=Tone.FORMAL,
         subject=f"[to {DEBTOR_EMAIL}] Overdue invoice",
         body=f"[Delivery allowlist active: addressed to {DEBTOR_EMAIL} and redirected to "
-        f"{OWNER_ADDRESS}.] Call us back on 98123 45678 or {DEBTOR_PHONE}.",
+        f"{OWNER_ADDRESS}.] Call us back on 98123 45678, 98123-45678 or {DEBTOR_PHONE}.",
         is_statutory=False,
         dark_pattern_clean=True,
         recipient_email=DEBTOR_EMAIL,
@@ -213,7 +214,11 @@ def _seed_contact_data(monkeypatch) -> None:
 
 def _contains_contact(text: str) -> list[str]:
     lowered = text.lower()
-    return [s for s in SECRETS if s.lower() in lowered]
+    found = [s for s in SECRETS if s.lower() in lowered]
+    # A spaced or dashed number ("98123 45678") must not slip past a literal search.
+    if "9812345678" in re.sub(r"[\s-]", "", text):
+        found.append("9812345678 (with separators)")
+    return found
 
 
 @pytest.mark.parametrize(

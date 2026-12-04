@@ -138,18 +138,35 @@ _CONTACT_KEYS = frozenset(
     }
 )
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
-# A `+`-prefixed international number, or a bare Indian mobile (ten digits starting 6-9,
-# optionally behind 91). Deliberately narrow: dates, amounts and `UTR123456789` survive.
-_PHONE = re.compile(r"\+\d[\d \-]{7,15}\d|(?<![\w+])(?:91)?[6-9]\d{9}(?!\w)")
+# A `+`-prefixed international number, or an Indian mobile: ten digits starting 6-9,
+# optionally behind 0, 91 or +91, written whole or split 5+5 by a space or dash. Deliberately
+# narrow: dates, comma-formatted amounts and `UTR123456789` survive.
+_PHONE = re.compile(
+    r"\+\d[\d \-]{7,15}\d"
+    r"|(?<![\w+])(?:(?:\+|0)?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\w)"
+)
 
 
-def _known_contact_values() -> list[str]:
-    values = [allowed_recipient()]
+def _known_contact_patterns() -> list[re.Pattern[str]]:
+    """Exact matches for every configured contact, emails before phones, longest first.
+
+    A phone is matched on its last ten digits with an optional space or dash between any
+    two, so "+91 98123 45678" in a directory still catches "98123-45678" in a draft.
+    """
+    emails = {allowed_recipient().strip()}
+    phones: set[str] = set()
     for entry in _load().values():
         if isinstance(entry, dict):
-            values.extend(str(entry.get(key) or "") for key in ("email", "phone"))
-    # Longest first, so an address is never half-replaced by a shorter one inside it.
-    return sorted({value.strip() for value in values if value.strip()}, key=len, reverse=True)
+            emails.add(str(entry.get("email") or "").strip())
+            digits = re.sub(r"\D", "", str(entry.get("phone") or ""))
+            if len(digits) >= 10:
+                phones.add(digits[-10:])
+    patterns = [
+        re.compile(re.escape(email), re.IGNORECASE)
+        for email in sorted((e for e in emails if e), key=len, reverse=True)
+    ]
+    patterns.extend(re.compile(r"[\s-]?".join(phone)) for phone in sorted(phones))
+    return patterns
 
 
 def redact_contacts(value: Any) -> Any:
@@ -159,7 +176,7 @@ def redact_contacts(value: Any) -> Any:
     directory and `ALLOWED_RECIPIENT` (exact, case-insensitive), any string under a contact
     key, and email/phone patterns in free text such as a redirected draft's body.
     """
-    known = [re.compile(re.escape(v), re.IGNORECASE) for v in _known_contact_values()]
+    known = _known_contact_patterns()
 
     def scrub_text(text: str) -> str:
         for pattern in known:
