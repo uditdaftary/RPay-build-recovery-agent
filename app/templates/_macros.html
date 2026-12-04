@@ -16,7 +16,9 @@
     'ESCALATE': 'Escalate',
     'HUMAN_HANDOFF': 'Human handoff'
   } -%}
-  <span class="plate {{ 'plate-frame-signal' if key == 'ESCALATE' else 'plate-frame' }}" data-strategy="{{ key }}">{{ labels.get(key) or (key | replace('_', ' ') | lower | capitalize) }}</span>
+  {#- Unknown enum-like values are humanised; anything else (such as "N/A") is shown as given. -#}
+  {%- set is_enum = (key | replace('_', '')).isalpha() and key == (key | upper) -%}
+  <span class="plate {{ 'plate-frame-signal' if key == 'ESCALATE' else 'plate-frame' }}" data-strategy="{{ key }}">{{ labels.get(key) or ((key | replace('_', ' ') | lower | capitalize) if is_enum else key) }}</span>
 {%- endmacro %}
 
 {# Invoice lifecycle state. Paid and part paid are settled; a dispute is a held (blue) state. #}

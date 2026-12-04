@@ -1,588 +1,564 @@
 {% extends "base.html" %}
-{% block title %}Evaluation Benchmark and Counterfactual | PayUpPal{% endblock %}
+{% from "_macros.html" import strategy_plate %}
+{% block title %}Evaluation benchmark and counterfactual | PayUpPal{% endblock %}
 {% block nav_results %}active{% endblock %}
 {% block nav_operator_key %}{% if operator_key %}?key={{ operator_key }}{% endif %}{% endblock %}
 {% block head %}
 <style>
+  /* Results page layout. Colour, type and components come from /static/css.
+     The grid and breakpoint rules below are asserted by the UI tests, so they stay inline. */
   .card-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 16px;
-    margin-bottom: 24px;
+    gap: var(--space-4);
+    margin-bottom: var(--space-5);
   }
+
   .results-header {
-    margin-bottom: 24px;
+    margin-bottom: var(--space-5);
   }
-  .results-header-row {
+
+  .results-header .split p {
+    color: var(--text-muted);
+    font-size: var(--step-dense);
+  }
+
+  .results-header h1 {
+    font-size: var(--step-4);
+  }
+
+  .results-header__meta {
     display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
     flex-wrap: wrap;
-    gap: 14px;
-  }
-  .results-header-meta {
-    display: flex;
-    gap: 8px;
     align-items: center;
-    flex-wrap: wrap;
+    gap: var(--space-2);
   }
-  /* Double-Bezel (Doppelrand) Concentric KPI Cards */
+
+  .block {
+    margin-bottom: var(--space-5);
+  }
+
+  /* Evaluation controls */
+  .eval-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-4);
+  }
+
+  .eval-form .field {
+    flex: 1;
+    min-width: 150px;
+  }
+
+  .eval-form__check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+  }
+
+  .eval-form__check label {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .eval-form__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  /* KPI cards: one flat panel each. */
   .stat-card {
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: 18px;
-    padding: 4px;
-    position: relative;
-    box-shadow: var(--shadow-sm);
-    transition: box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     display: flex;
     flex-direction: column;
+    padding: var(--space-4) var(--space-5);
+    background: var(--raised);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-lg);
   }
-  .stat-card:hover {
-    box-shadow: var(--shadow-md);
-    transform: translateY(-2px);
-    border-color: var(--muted);
-  }
-  .stat-card-inner {
-    background: var(--surface);
-    border: 1px solid var(--border-subtle);
-    border-radius: 14px;
-    padding: 16px 18px;
-    height: 100%;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.08);
-    transition: background-color 0.2s ease, border-color 0.2s ease;
-  }
-  [data-theme="light"] .stat-card-inner {
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.9), 0 1px 2px rgba(0, 0, 0, 0.02);
-  }
-  .stat-card:hover .stat-card-inner {
-    border-color: var(--border);
-  }
+
   .stat-card-title {
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--muted);
-    margin-bottom: 8px;
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+    color: var(--text-muted);
+    font-family: var(--font-label);
+    font-size: var(--step-dense);
+    font-weight: var(--weight-strong);
   }
+
   .stat-card-val {
-    font-size: 26px;
-    font-weight: 800;
-    color: var(--text);
-    letter-spacing: -0.025em;
-    line-height: 1.2;
+    color: var(--text-strong);
+    font-family: var(--font-label);
+    font-size: var(--step-4);
+    font-weight: var(--weight-strong);
+    line-height: 1.15;
     font-variant-numeric: tabular-nums;
   }
+
+  .stat-card-val .stat-unit {
+    color: var(--text-muted);
+    font-size: var(--step-0);
+    font-weight: var(--weight-medium);
+  }
+
   .stat-card-sub {
-    font-size: 12.5px;
-    color: var(--text-secondary);
-    margin-top: 8px;
-    line-height: 1.5;
+    margin-top: var(--space-2);
+    color: var(--text);
+    font-size: var(--step-dense);
+    line-height: var(--leading-dense);
+  }
+
+  /* Strategy distribution */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    font-size: var(--step-dense);
+  }
+
+  .legend__item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .legend__swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: var(--radius-sm);
+  }
+
+  .legend__swatch--agent {
+    background: var(--route);
+  }
+
+  .legend__swatch--baseline {
+    background: var(--text-muted);
+  }
+
+  .strat-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
   }
 
   .strat-bar-wrap {
     display: flex;
     align-items: center;
-    gap: 14px;
-    margin-bottom: 12px;
-    font-size: 13px;
+    gap: var(--space-4);
   }
-  @media (max-width: 600px) {
-    .strat-bar-wrap {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 6px;
-    }
-    .strat-name {
-      width: 100%;
-      margin-bottom: 2px;
-    }
-    .bar-row {
-      gap: 8px;
-    }
-  }
+
   .strat-name {
-    width: 170px;
-    max-width: 170px;
-    min-width: 0;
-    font-weight: 600;
-    color: var(--text-secondary);
     flex-shrink: 0;
+    width: 170px;
+    min-width: 0;
   }
-  @media (max-width: 480px) {
-    .strat-name {
-      width: 100%;
-      max-width: 100%;
-    }
-  }
+
   .bar-container {
-    flex-grow: 1;
     display: flex;
+    flex-grow: 1;
     flex-direction: column;
-    gap: 5px;
+    gap: var(--space-1);
   }
+
   .bar-row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: 11.5px;
-  }
-  .bar-label {
-    width: 56px;
-    color: var(--muted);
-    font-weight: 600;
-    flex-shrink: 0;
-  }
-  .bar-track {
-    flex-grow: 1;
-    background: var(--border-subtle);
-    height: 16px;
-    border-radius: var(--radius-full);
-    overflow: hidden;
-    position: relative;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
-    border: 1px solid rgba(0, 0, 0, 0.04);
-  }
-  [data-theme="dark"] .bar-track {
-    border-color: rgba(255, 255, 255, 0.04);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
-  }
-  .bar-fill-agent {
-    background: linear-gradient(90deg, var(--accent) 0%, var(--accent-hover) 100%);
-    height: 100%;
-    width: 100%;
-    border-radius: var(--radius-full);
-    transform-origin: left center;
-    transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .bar-fill-baseline {
-    background: linear-gradient(90deg, var(--danger) 0%, var(--danger-hover) 100%);
-    height: 100%;
-    width: 100%;
-    border-radius: var(--radius-full);
-    transform-origin: left center;
-    transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .bar-val {
-    width: 65px;
-    font-weight: 700;
-    color: var(--text);
-    font-variant-numeric: tabular-nums;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .bar-fill-agent,
-    .bar-fill-baseline {
-      transition-duration: 0.001ms !important;
-    }
+    gap: var(--space-3);
+    font-size: var(--step-label);
   }
 
+  .bar-label {
+    flex-shrink: 0;
+    width: 56px;
+    color: var(--text-muted);
+    font-weight: var(--weight-medium);
+  }
+
+  .bar-track {
+    position: relative;
+    flex-grow: 1;
+    height: 12px;
+    overflow: hidden;
+    background: var(--ground-deep);
+    border-radius: var(--radius-sm);
+  }
+
+  .bar-fill-agent,
+  .bar-fill-baseline {
+    width: 100%;
+    height: 100%;
+    transform-origin: left center;
+    transition: transform var(--duration-slow) var(--ease-out);
+  }
+
+  .bar-fill-agent {
+    background: var(--route);
+  }
+
+  .bar-fill-baseline {
+    background: var(--text-muted);
+  }
+
+  .bar-val {
+    flex-shrink: 0;
+    width: 72px;
+    color: var(--text-strong);
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bar-val small {
+    color: var(--text-muted);
+    font-size: var(--step-label);
+    font-weight: var(--weight-regular);
+  }
+
+  /* Adjudication matrix */
   .matrix-table {
     width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
     text-align: left;
+    font-size: var(--step-dense);
   }
+
   .matrix-table th {
-    background: var(--bg);
-    padding: 14px 16px;
-    border-bottom: 2px solid var(--border);
-    color: var(--muted);
-    font-weight: 700;
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    padding: 10px 14px;
+    font-family: var(--font-label);
+    font-size: var(--step-label);
+    font-weight: var(--weight-strong);
     white-space: nowrap;
+    color: var(--text-muted);
+    background: var(--ground-deep);
+    border-bottom: 1px solid var(--hairline);
   }
+
   .matrix-table td {
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--border);
+    padding: 12px 14px;
     vertical-align: top;
+    border-bottom: 1px solid var(--hairline);
   }
+
   .matrix-row-main {
     cursor: pointer;
-    transition: background-color 0.15s ease;
+    transition: background-color var(--duration-fast) var(--ease-out);
   }
+
   .matrix-row-main:hover {
-    background-color: var(--border-subtle);
+    background: var(--raised-hover);
   }
+
   .matrix-row-details {
-    background: var(--bg);
     display: none;
   }
+
   .matrix-row-details.open {
     display: table-row;
   }
-  
+
+  .matrix-row-details > td {
+    background: var(--ground-deep);
+  }
+
+  .cell-name {
+    color: var(--text-strong);
+    font-weight: var(--weight-strong);
+  }
+
+  .cell-sub {
+    margin-top: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--step-label);
+  }
+
+  .cell-sub .plate {
+    margin-right: var(--space-1);
+  }
+
+  .action-detail {
+    margin-left: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--step-label);
+  }
+
   .details-box {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 18px;
-    padding: 18px 20px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    margin: 8px 0;
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.05);
+    gap: var(--space-5);
+    margin: var(--space-2) 0;
+    padding: var(--space-4) var(--space-5);
+    background: var(--raised);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
   }
+
+  .details-box > div > * + * {
+    margin-top: var(--space-3);
+  }
+
+  .details-heading {
+    margin-bottom: var(--space-1);
+    color: var(--text-strong);
+    font-size: var(--step-dense);
+  }
+
+  .callout p {
+    margin: var(--space-1) 0 0;
+    font-size: var(--step-dense);
+    line-height: var(--leading-dense);
+  }
+
+  .draft-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+
+  .draft-subject {
+    margin-bottom: var(--space-3);
+    overflow: hidden;
+    font-size: var(--step-dense);
+    font-weight: var(--weight-strong);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .btn-details-toggle svg {
+    display: inline-block;
+  }
+
+  /* Draft preview dialog */
+  .modal-titles h3 {
+    font-size: var(--step-1);
+  }
+
+  .modal-titles p {
+    margin: var(--space-1) 0 0;
+    color: var(--text-muted);
+    font-size: var(--step-dense);
+  }
+
+  .modal-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+  }
+
+  .modal-block {
+    margin-bottom: var(--space-4);
+  }
+
+  .modal-block__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-2);
+  }
+
+  .modal-subject {
+    padding: var(--space-3);
+    font-size: var(--step-dense);
+    font-weight: var(--weight-strong);
+    color: var(--text-strong);
+    background: var(--ground-deep);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+  }
+
+  #modal-body {
+    max-height: 320px;
+    overflow-y: auto;
+  }
+
+  .modal-compliance {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    font-size: var(--step-dense);
+  }
+
+  .modal-compliance__text {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: var(--weight-strong);
+  }
+
   @media (max-width: 768px) {
     .details-box { grid-template-columns: 1fr; }
   }
 
-  /* Semantic heading inside details box */
-  .details-heading {
-    font-size: 11.5px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    margin: 0 0 6px 0;
-    line-height: 1.3;
-    color: var(--text);
-  }
+  @media (max-width: 600px) {
+    .strat-bar-wrap {
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--space-2);
+    }
 
-  /* Theme-aware callouts for details box */
-  .callout-erred {
-    padding: 12px 16px;
-    background: var(--danger-light);
-    border: 1px solid var(--danger-border);
-    border-radius: var(--radius);
-  }
-  .callout-erred .details-heading,
-  .callout-erred strong {
-    color: var(--danger);
-    letter-spacing: 0.04em;
-    margin: 0 0 4px 0;
-  }
-  .callout-erred p {
-    margin: 4px 0 0 0;
-    color: var(--text);
-    font-size: 12.5px;
-    line-height: 1.45;
-  }
-
-  .callout-won {
-    padding: 12px 16px;
-    background: var(--success-light);
-    border: 1px solid var(--success-border);
-    border-radius: var(--radius);
-    margin-bottom: 12px;
-  }
-  .callout-won .details-heading,
-  .callout-won strong {
-    color: var(--success);
-    letter-spacing: 0.04em;
-    margin: 0 0 4px 0;
-  }
-  .callout-won p {
-    margin: 4px 0 0 0;
-    color: var(--text);
-    font-size: 12.5px;
-    line-height: 1.45;
-  }
-
-  .draft-box {
-    padding: 14px 16px;
-    background: var(--accent-light);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-
-  .btn-details-toggle:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  /* Button-in-Button CTA Architecture */
-  .btn-in-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    border-radius: var(--radius-full);
-    padding: 6px 6px 6px 14px;
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 1;
-    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease, border-color 0.2s ease;
-    cursor: pointer;
-  }
-  .btn-in-btn:hover {
-    transform: translateY(-1px);
-  }
-  .btn-in-btn:active {
-    transform: translateY(0);
-  }
-  .btn-bubble {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.18);
-    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease;
-    flex-shrink: 0;
-  }
-  .btn-in-btn:hover .btn-bubble {
-    transform: scale(1.1);
-    background: rgba(255, 255, 255, 0.28);
-  }
-  [data-theme="light"] .btn-primary .btn-bubble {
-    background: rgba(255, 255, 255, 0.22);
-  }
-  [data-theme="light"] .btn-primary:hover .btn-bubble {
-    background: rgba(255, 255, 255, 0.35);
-  }
-  [data-theme="light"] .btn-secondary .btn-bubble {
-    background: rgba(0, 0, 0, 0.07);
-  }
-  [data-theme="light"] .btn-secondary:hover .btn-bubble {
-    background: rgba(0, 0, 0, 0.12);
-  }
-
-  /* Native Accessible Modal Dialog (modern-web-guidance) */
-  dialog.modal-dialog {
-    border: 1px solid var(--border);
-    border-radius: 18px;
-    background: var(--surface);
-    color: var(--text);
-    max-width: 680px;
-    width: 92%;
-    max-height: 90vh;
-    padding: 0;
-    margin: auto;
-    overflow: hidden;
-    box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  }
-  dialog.modal-dialog::backdrop {
-    background: var(--modal-backdrop);
-    backdrop-filter: blur(8px) saturate(130%);
-    -webkit-backdrop-filter: blur(8px) saturate(130%);
-  }
-  .modal-inner {
-    display: flex;
-    flex-direction: column;
-    max-height: 90vh;
-    border-radius: 18px;
-  }
-  .modal-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 18px 24px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
-  }
-  .modal-body-scroll {
-    padding: 24px;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-  .pre-draft-body {
-    white-space: pre-wrap;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 12.5px;
-    line-height: 1.6;
-    background: var(--surface-raised);
-    color: var(--text);
-    padding: 16px;
-    border-radius: var(--radius);
-    margin: 0;
-    max-height: 320px;
-    overflow-y: auto;
-    border: 1px solid var(--border);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+    .strat-name {
+      width: 100%;
+    }
   }
 </style>
 {% endblock %}
 
 {% block content %}
-<!-- Header & Title -->
 <header class="results-header">
-  <div class="results-header-row">
+  <div class="split">
     <div>
-      <h1 style="font-size: 24px; margin: 0 0 6px 0;">
-        Evaluation Benchmark &amp; Counterfactual Analysis
-      </h1>
-      <p style="margin: 0; color: var(--muted); font-size: 13.5px;">
-        Head-to-head empirical evaluation of AI Recovery Strategist vs Static Calendar Baseline Policy across 70 invoices &amp; 20 debtors.
-      </p>
+      <h1>Evaluation benchmark &amp; counterfactual analysis</h1>
+      <p>Head-to-head empirical evaluation of AI recovery strategist vs static calendar baseline policy across 70 invoices &amp; 20 debtors.</p>
     </div>
-    <div class="results-header-meta">
-      <span class="chip" style="font-size: 12px;">RNG Seed: <strong>{{ seed }}</strong></span>
-      <span class="chip" style="font-size: 12px;">As-Of: <strong>{{ as_of }}</strong></span>
-      <span class="badge badge-emerald" style="font-size: 12px;">{% if live_llm %}Live LLM (Gemini){% else %}Deterministic Evaluator (Mock){% endif %}</span>
+    <div class="results-header__meta">
+      <span class="chip">RNG seed: <strong>{{ seed }}</strong></span>
+      <span class="chip">As-of: <strong>{{ as_of }}</strong></span>
+      <span class="plate {% if live_llm %}plate-route{% else %}plate-quiet{% endif %}">{% if live_llm %}Live LLM (Gemini){% else %}Deterministic evaluator (mock){% endif %}</span>
     </div>
   </div>
 </header>
 
-<!-- Section 4: Live Execution Controls -->
-<section class="card" aria-label="Evaluation Parameters" style="margin-bottom: 24px;">
-  <form id="eval-form" method="GET" action="/results" style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end;">
-    <div style="flex: 1; min-width: 140px;">
-      <label for="input-seed">Ledger Seed</label>
-      <input type="number" id="input-seed" name="seed" value="{{ seed }}" style="margin: 0;">
+<!-- Evaluation controls -->
+<section class="panel block" aria-label="Evaluation parameters">
+  <form id="eval-form" class="eval-form" method="GET" action="/results">
+    <div class="field">
+      <label for="input-seed">Ledger seed</label>
+      <input type="number" id="input-seed" name="seed" value="{{ seed }}">
     </div>
-    <div style="flex: 1; min-width: 160px;">
-      <label for="input-as-of">As-Of Date</label>
-      <input type="date" id="input-as-of" name="as_of" value="{{ as_of }}" style="margin: 0;">
+    <div class="field">
+      <label for="input-as-of">As-of date</label>
+      <input type="date" id="input-as-of" name="as_of" value="{{ as_of }}">
     </div>
-    <div style="display: flex; align-items: center; gap: 8px; padding-bottom: 8px;">
-      <input type="checkbox" id="input-live-llm" name="live_llm" value="true" {% if live_llm %}checked{% endif %} style="width: 18px; height: 18px; min-height: 18px; margin: 0; cursor: pointer;">
-      <label for="input-live-llm" style="margin: 0; cursor: pointer; user-select: none; font-size: 13px;">
-        Live LLM Chain (Gemini API)
-      </label>
+    <div class="eval-form__check">
+      <input type="checkbox" id="input-live-llm" name="live_llm" value="true" {% if live_llm %}checked{% endif %}>
+      <label for="input-live-llm">Live LLM chain (Gemini API)</label>
     </div>
-    <div style="display: flex; gap: 8px;">
-      <button type="submit" id="btn-submit-eval" class="btn-primary" style="padding: 10px 20px; font-weight: 600;">
-        Re-run Evaluation
-      </button>
-      <a href="/results?seed=42&as_of=2026-08-26" class="btn" style="padding: 10px 16px;">
-        Reset (Seed 42)
-      </a>
+    <div class="eval-form__actions">
+      <button type="submit" id="btn-submit-eval" class="btn btn-primary">Re-run evaluation</button>
+      <a href="/results?seed=42&as_of=2026-08-26" class="btn btn-secondary">Reset (seed 42)</a>
     </div>
   </form>
 </section>
 
-<!-- Section 1: Portfolio Overview & Headline Delta Cards -->
-<section aria-labelledby="portfolio-heading" style="margin-bottom: 24px;">
-  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-    <h2 id="portfolio-heading" style="font-size: 16px; margin: 0;">
-      Portfolio Overview &amp; Headline Benchmark Metrics
-    </h2>
-    <span class="badge-pill badge-indigo">Empirically Grounded</span>
+<!-- Portfolio overview and headline delta cards -->
+<section class="block" aria-labelledby="portfolio-heading">
+  <div class="split" style="align-items: center; margin-bottom: var(--space-3);">
+    <h2 id="portfolio-heading" style="font-size: var(--step-1);">Portfolio overview &amp; headline benchmark metrics</h2>
+    <span class="plate plate-quiet">Empirically grounded</span>
   </div>
-  
+
   <div class="card-grid">
-    <!-- Card 1: Total Book Value -->
+    <!-- Card 1: total book value -->
     <div class="stat-card">
-      <div class="stat-card-inner">
-        <div class="stat-card-title">
-          <span>Total Book Value</span>
-          <span class="badge-pill badge-slate">Exposure</span>
-        </div>
-        <div class="stat-card-val">{{ portfolio.total_book_value_inr }}</div>
-        <div class="stat-card-sub">
-          <strong>{{ portfolio.total_invoices }} invoices</strong> across <strong>{{ portfolio.total_debtors }} commercial debtors</strong>
-        </div>
+      <div class="stat-card-title">
+        <span>Total book value</span>
+        <span class="plate plate-quiet">Exposure</span>
+      </div>
+      <div class="stat-card-val">{{ portfolio.total_book_value_inr }}</div>
+      <div class="stat-card-sub">
+        <strong>{{ portfolio.total_invoices }} invoices</strong> across <strong>{{ portfolio.total_debtors }} commercial debtors</strong>
       </div>
     </div>
 
-    <!-- Card 2: Naive vs Collectible Balance -->
+    <!-- Card 2: naive vs collectible balance -->
     <div class="stat-card">
-      <div class="stat-card-inner">
-        <div class="stat-card-title">
-          <span>True Collectible Balance</span>
-          <span class="badge-pill badge-indigo">Net of Deductions</span>
-        </div>
-        <div class="stat-card-val text-accent">{{ portfolio.total_collectible_inr }}</div>
-        <div class="stat-card-sub">
-          vs {{ portfolio.total_naive_outstanding_inr }} Naive Outstanding (Prevents ₹1.46L wrongful TDS dunning)
-        </div>
+      <div class="stat-card-title">
+        <span>True collectible balance</span>
+        <span class="plate plate-quiet">Net of deductions</span>
+      </div>
+      <div class="stat-card-val">{{ portfolio.total_collectible_inr }}</div>
+      <div class="stat-card-sub">
+        vs {{ portfolio.total_naive_outstanding_inr }} naive outstanding (Prevents ₹1.46L wrongful TDS dunning)
       </div>
     </div>
 
-    <!-- Card 3: WAIT Restraint Share -->
+    <!-- Card 3: WAIT restraint share -->
     <div class="stat-card">
-      <div class="stat-card-inner">
-        <div class="stat-card-title">
-          <span>WAIT Restraint Share</span>
-          <span class="badge-pill badge-emerald">Noise Reduction</span>
-        </div>
-        <div class="stat-card-val text-success">
-          {{ comparative_metrics.agent_wait_restraint_pct }}%
-          <span style="font-size: 14px; font-weight: 500; color: var(--muted);">vs {{ comparative_metrics.baseline_wait_restraint_pct }}% Base</span>
-        </div>
-        <div class="stat-card-sub">
-          <strong>{{ comparative_metrics.agent_wait_restraint_count }}/{{ comparative_metrics.total_evaluated_debtors }} accounts</strong> held back under reliable payer &amp; opt-out policy
-        </div>
+      <div class="stat-card-title">
+        <span>WAIT restraint share</span>
+        <span class="plate plate-quiet">Noise reduction</span>
+      </div>
+      <div class="stat-card-val">
+        {{ comparative_metrics.agent_wait_restraint_pct }}%
+        <span class="stat-unit">vs {{ comparative_metrics.baseline_wait_restraint_pct }}% base</span>
+      </div>
+      <div class="stat-card-sub">
+        <strong>{{ comparative_metrics.agent_wait_restraint_count }}/{{ comparative_metrics.total_evaluated_debtors }} accounts</strong> held back under reliable payer &amp; opt-out policy
       </div>
     </div>
 
-    <!-- Card 4: Reconciliation Routing -->
+    <!-- Card 4: reconciliation routing -->
     <div class="stat-card">
-      <div class="stat-card-inner">
-        <div class="stat-card-title">
-          <span>Reconciliation Routing</span>
-          <span class="badge-pill badge-cyan">Tax &amp; Bank UTR</span>
-        </div>
-        <div class="stat-card-val" style="color: var(--badge-cyan-text);">
-          {{ comparative_metrics.reconcile_routing_pct }}%
-        </div>
-        <div class="stat-card-sub">
-          <strong>{{ comparative_metrics.reconcile_routing_count }}/{{ comparative_metrics.total_evaluated_debtors }} accounts</strong> routed to Form 26AS TDS &amp; UTR verification
-        </div>
+      <div class="stat-card-title">
+        <span>Reconciliation routing</span>
+        <span class="plate plate-quiet">Tax &amp; bank UTR</span>
+      </div>
+      <div class="stat-card-val">
+        {{ comparative_metrics.reconcile_routing_pct }}%
+      </div>
+      <div class="stat-card-sub">
+        <strong>{{ comparative_metrics.reconcile_routing_count }}/{{ comparative_metrics.total_evaluated_debtors }} accounts</strong> routed to Form 26AS TDS &amp; UTR verification
       </div>
     </div>
 
-    <!-- Card 5: Prevented Escalations -->
+    <!-- Card 5: prevented escalations -->
     <div class="stat-card">
-      <div class="stat-card-inner">
-        <div class="stat-card-title">
-          <span>Prevented Escalations</span>
-          <span class="badge-pill badge-rose">Relationship Protection</span>
-        </div>
-        <div class="stat-card-val text-danger">
-          {{ comparative_metrics.prevented_escalations_count }}/{{ comparative_metrics.total_evaluated_debtors }}
-        </div>
-        <div class="stat-card-sub">
-          100% of indiscriminate Day 30+ legal threat notices intercepted &amp; blocked
-        </div>
+      <div class="stat-card-title">
+        <span>Prevented escalations</span>
+        <span class="plate plate-quiet">Relationship protection</span>
+      </div>
+      <div class="stat-card-val">
+        {{ comparative_metrics.prevented_escalations_count }}/{{ comparative_metrics.total_evaluated_debtors }}
+      </div>
+      <div class="stat-card-sub">
+        100% of indiscriminate Day 30+ legal threat notices intercepted &amp; blocked
       </div>
     </div>
 
-    <!-- Card 6: Touch Efficiency -->
+    <!-- Card 6: touch efficiency -->
     <div class="stat-card">
-      <div class="stat-card-inner">
-        <div class="stat-card-title">
-          <span>Touch Efficiency</span>
-          <span class="badge-pill badge-amber">Outreach ROI</span>
-        </div>
-        <div class="stat-card-val">
-          {{ comparative_metrics.agent_touches_per_lakh }}
-          <span style="font-size: 13px; font-weight: 500; color: var(--muted);">touches/Lakh</span>
-        </div>
-        <div class="stat-card-sub">
-          Agent {{ comparative_metrics.agent_touches }} touches vs Baseline {{ comparative_metrics.baseline_touches }} touches ({{ comparative_metrics.baseline_touches_per_lakh }}/Lakh)
-        </div>
+      <div class="stat-card-title">
+        <span>Touch efficiency</span>
+        <span class="plate plate-quiet">Outreach ROI</span>
+      </div>
+      <div class="stat-card-val">
+        {{ comparative_metrics.agent_touches_per_lakh }}
+        <span class="stat-unit">touches/Lakh</span>
+      </div>
+      <div class="stat-card-sub">
+        Agent {{ comparative_metrics.agent_touches }} touches vs baseline {{ comparative_metrics.baseline_touches }} touches ({{ comparative_metrics.baseline_touches_per_lakh }}/Lakh)
       </div>
     </div>
   </div>
 </section>
 
-<!-- Section 2: Visual Strategy Distribution -->
-<section class="card" aria-labelledby="strat-dist-heading" style="margin-bottom: 24px; padding: 24px;">
-  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
+<!-- Visual strategy distribution -->
+<section class="panel block" aria-labelledby="strat-dist-heading">
+  <div class="split" style="margin-bottom: var(--space-5);">
     <div>
-      <h2 id="strat-dist-heading" style="font-size: 16px; margin: 0 0 4px 0;">
-        Visual Strategy Distribution: AI Agent vs Calendar Baseline
-      </h2>
-      <p style="margin: 0; color: var(--muted); font-size: 12.5px;">
-        Action breakdown demonstrating dynamic multi-door routing vs single-track calendar escalation
-      </p>
+      <h2 id="strat-dist-heading" style="font-size: var(--step-1);">Visual strategy distribution: AI agent vs calendar baseline</h2>
+      <p class="section-note">Action breakdown demonstrating dynamic multi-door routing vs single-track calendar escalation</p>
     </div>
-    <div style="display: flex; gap: 16px; font-size: 12.5px;">
-      <div style="display: flex; align-items: center; gap: 6px;">
-        <span style="width: 12px; height: 12px; background: var(--accent); border-radius: 3px; display: inline-block;"></span>
-        <span style="font-weight: 600; color: var(--text-secondary);">AI Agent</span>
-      </div>
-      <div style="display: flex; align-items: center; gap: 6px;">
-        <span style="width: 12px; height: 12px; background: var(--danger); border-radius: 3px; display: inline-block;"></span>
-        <span style="font-weight: 600; color: var(--text-secondary);">Calendar Baseline</span>
-      </div>
+    <div class="legend">
+      <span class="legend__item"><span class="legend__swatch legend__swatch--agent"></span>AI agent</span>
+      <span class="legend__item"><span class="legend__swatch legend__swatch--baseline"></span>Calendar baseline</span>
     </div>
   </div>
 
   {% set all_strategies = ['WAIT', 'RECONCILE', 'REQUEST_PAYMENT', 'OBTAIN_PROMISE', 'RESOLVE_DISPUTE', 'ESCALATE', 'HUMAN_HANDOFF'] %}
   {% set total_evaluated = comparative_metrics.total_evaluated_debtors | default(20) %}
+  {% set strategy_names = {'WAIT': 'Wait / Restrain', 'RECONCILE': 'Reconcile', 'REQUEST_PAYMENT': 'Request Payment', 'OBTAIN_PROMISE': 'Obtain Promise to Pay', 'RESOLVE_DISPUTE': 'Resolve Dispute', 'ESCALATE': 'Escalate', 'HUMAN_HANDOFF': 'Human Handoff'} %}
 
-  <div style="display: flex; flex-direction: column; gap: 14px;">
+  <div class="strat-list">
     {% for strat in all_strategies %}
       {% set agent_count = strategy_distribution.agent.get(strat, 0) %}
       {% set baseline_count = strategy_distribution.baseline.get(strat, 0) %}
@@ -590,43 +566,25 @@
       {% set baseline_pct = (baseline_count / total_evaluated * 100) | round(1) if total_evaluated > 0 else 0 %}
 
       <div class="strat-bar-wrap">
-        <div class="strat-name">
-          {% if strat == 'WAIT' %}
-            <span class="badge-pill badge-slate">WAIT</span>
-          {% elif strat == 'RECONCILE' %}
-            <span class="badge-pill badge-indigo">RECONCILE</span>
-          {% elif strat == 'REQUEST_PAYMENT' %}
-            <span class="badge-pill badge-blue">REQUEST_PAYMENT</span>
-          {% elif strat == 'OBTAIN_PROMISE' %}
-            <span class="badge-pill badge-amber">OBTAIN_PROMISE</span>
-          {% elif strat == 'RESOLVE_DISPUTE' %}
-            <span class="badge-pill badge-purple">RESOLVE_DISPUTE</span>
-          {% elif strat == 'ESCALATE' %}
-            <span class="badge-pill badge-rose">ESCALATE</span>
-          {% elif strat == 'HUMAN_HANDOFF' %}
-            <span class="badge-pill badge-cyan">HUMAN_HANDOFF</span>
-          {% else %}
-            <span class="badge-pill badge-slate">{{ strat }}</span>
-          {% endif %}
-        </div>
+        <div class="strat-name">{{ strategy_plate(strat) }}</div>
 
         <div class="bar-container">
-          <!-- Agent Bar -->
+          <!-- Agent bar -->
           <div class="bar-row">
             <span class="bar-label">Agent</span>
-            <div class="bar-track" aria-label="AI Agent {{ {'WAIT': 'Wait / Restrain', 'RECONCILE': 'Reconcile', 'REQUEST_PAYMENT': 'Request Payment', 'OBTAIN_PROMISE': 'Obtain Promise to Pay', 'RESOLVE_DISPUTE': 'Resolve Dispute', 'ESCALATE': 'Escalate', 'HUMAN_HANDOFF': 'Human Handoff'}.get(strat, strat) }}: {{ agent_count }} of {{ total_evaluated }} accounts ({{ agent_pct }}%)">
+            <div class="bar-track" aria-label="AI Agent {{ strategy_names.get(strat, strat) }}: {{ agent_count }} of {{ total_evaluated }} accounts ({{ agent_pct }}%)">
               <div class="bar-fill-agent" style="transform: scaleX({{ (agent_pct / 100) if total_evaluated > 0 else 0 }});"></div>
             </div>
-            <span class="bar-val">{{ agent_count }} <span style="font-weight: normal; color: var(--muted); font-size: 10.5px;">({{ agent_pct }}%)</span></span>
+            <span class="bar-val">{{ agent_count }} <small>({{ agent_pct }}%)</small></span>
           </div>
 
-          <!-- Baseline Bar -->
+          <!-- Baseline bar -->
           <div class="bar-row">
             <span class="bar-label">Baseline</span>
-            <div class="bar-track" aria-label="Calendar Baseline {{ {'WAIT': 'Wait / Restrain', 'RECONCILE': 'Reconcile', 'REQUEST_PAYMENT': 'Request Payment', 'OBTAIN_PROMISE': 'Obtain Promise to Pay', 'RESOLVE_DISPUTE': 'Resolve Dispute', 'ESCALATE': 'Escalate', 'HUMAN_HANDOFF': 'Human Handoff'}.get(strat, strat) }}: {{ baseline_count }} of {{ total_evaluated }} accounts ({{ baseline_pct }}%)">
+            <div class="bar-track" aria-label="Calendar Baseline {{ strategy_names.get(strat, strat) }}: {{ baseline_count }} of {{ total_evaluated }} accounts ({{ baseline_pct }}%)">
               <div class="bar-fill-baseline" style="transform: scaleX({{ (baseline_pct / 100) if total_evaluated > 0 else 0 }});"></div>
             </div>
-            <span class="bar-val">{{ baseline_count }} <span style="font-weight: normal; color: var(--muted); font-size: 10.5px;">({{ baseline_pct }}%)</span></span>
+            <span class="bar-val">{{ baseline_count }} <small>({{ baseline_pct }}%)</small></span>
           </div>
         </div>
       </div>
@@ -634,132 +592,109 @@
   </div>
 </section>
 
-<!-- Section 3: Hard-Case Adjudication Matrix (8 Curated Archetypes) -->
-<section class="card" aria-labelledby="matrix-heading" style="padding: 24px;">
-  <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px; margin-bottom: 20px;">
+<!-- Hard-case adjudication matrix (8 curated archetypes) -->
+<section class="panel" aria-labelledby="matrix-heading">
+  <div class="split" style="margin-bottom: var(--space-5);">
     <div>
-      <h2 id="matrix-heading" style="font-size: 17px; margin: 0 0 4px 0;">
-        Hard-Case Adjudication Matrix (8 Curated Archetypes)
-      </h2>
-      <p style="margin: 0; color: var(--muted); font-size: 13px;">
-        Head-to-head decision audits across commercial edge cases. Click any debtor row or press Enter to expand deep causal reasoning &amp; drafted copy previews.
-      </p>
+      <h2 id="matrix-heading" style="font-size: var(--step-1);">Hard-case adjudication matrix (8 curated archetypes)</h2>
+      <p class="section-note">Head-to-head decision audits across commercial edge cases. Click any debtor row or press Enter to expand deep causal reasoning &amp; drafted copy previews.</p>
     </div>
-    <div style="display: flex; gap: 8px;">
-      <button id="btn-expand-all" class="btn btn-secondary" style="font-size: 12px; padding: 6px 14px;">Expand All Details</button>
-      <button id="btn-collapse-all" class="btn btn-secondary" style="font-size: 12px; padding: 6px 14px;">Collapse All</button>
+    <div class="cluster" style="--cluster-gap: var(--space-2);">
+      <button id="btn-expand-all" class="btn btn-secondary btn-sm">Expand all details</button>
+      <button id="btn-collapse-all" class="btn btn-secondary btn-sm">Collapse all</button>
     </div>
   </div>
 
-  <div style="overflow-x: auto; -webkit-overflow-scrolling: touch;" role="region" aria-label="Adjudication Matrix Table" tabindex="0">
+  <div class="table-wrap" style="overflow-x: auto; -webkit-overflow-scrolling: touch;" role="region" aria-label="Adjudication matrix table" tabindex="0">
     <table class="matrix-table">
       <thead>
         <tr>
-          <th scope="col" style="width: 28%;">Debtor &amp; Hard-Case Archetype</th>
-          <th scope="col" style="width: 22%;">Baseline Policy Action</th>
-          <th scope="col" style="width: 24%;">AI Agent Decision</th>
-          <th scope="col" style="width: 18%;">Adjudication Verdict</th>
+          <th scope="col" style="width: 28%;">Debtor &amp; hard-case archetype</th>
+          <th scope="col" style="width: 22%;">Baseline policy action</th>
+          <th scope="col" style="width: 24%;">AI agent decision</th>
+          <th scope="col" style="width: 18%;">Adjudication verdict</th>
           <th scope="col" style="width: 8%; text-align: right;">Drill-down</th>
         </tr>
       </thead>
       <tbody>
         {% for item in adjudication_matrix %}
-        <!-- Main Row (Accessible table row with mouse click delegation, dedicated trigger button below) -->
+        {# The action strings read "STRATEGY (channel, amount)": the plate takes the strategy, the rest stays as text. #}
+        {% set baseline_parts = (item.baseline_action or '').split(' (', 1) %}
+        {% set agent_parts = (item.agent_action or '').split(' (', 1) %}
+        <!-- Main row: click delegation for the mouse, a real button below for the keyboard -->
         <tr class="matrix-row-main" data-debtor-id="{{ item.debtor_id }}">
           <td>
-            <div style="font-weight: 700; color: var(--text); font-size: 14px;">{{ item.debtor_name }}</div>
-            <div style="color: var(--muted); font-size: 12px; margin-top: 2px;">
-              <span class="font-mono" style="font-weight: 600; color: var(--text-secondary);">{{ item.debtor_id }}</span> &bull; 
-              <span style="color: var(--text-secondary); font-weight: 500;">{{ item.archetype | default(item.case_name) }}</span>
+            <div class="cell-name">{{ item.debtor_name }}</div>
+            <div class="cell-sub">
+              <span class="plate plate-brass">{{ item.debtor_id }}</span>
+              <span>{{ item.archetype | default(item.case_name) }}</span>
             </div>
           </td>
           <td>
-            <div style="color: var(--danger); font-family: ui-monospace, monospace; font-size: 12px; font-weight: 600;">
-              {{ item.baseline_action }}
-            </div>
-            <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">Single-track calendar dunning</div>
+            {{ strategy_plate(baseline_parts[0]) }}{% if baseline_parts | length > 1 %}<span class="action-detail">({{ baseline_parts[1] }}</span>{% endif %}
+            <div class="cell-sub">Single-track calendar dunning</div>
           </td>
           <td>
-            <div style="color: var(--accent); font-family: ui-monospace, monospace; font-size: 12px; font-weight: 600;">
-              {{ item.agent_action }}
-            </div>
-            <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">
-              Policy Envelope calibrated
-            </div>
+            {{ strategy_plate(agent_parts[0]) }}{% if agent_parts | length > 1 %}<span class="action-detail">({{ agent_parts[1] }}</span>{% endif %}
+            <div class="cell-sub">Policy envelope calibrated</div>
           </td>
           <td>
             {% if item.verdict and 'Agent Win' in item.verdict %}
-              <span class="badge-pill badge-emerald" style="font-size: 11px; font-weight: 600;">
+              <span class="plate plate-settled">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
                 {{ item.verdict }}
               </span>
             {% elif item.verdict and ('defer' in item.verdict.lower() or 'human' in item.verdict.lower()) %}
-              <span class="badge-pill badge-cyan" style="font-size: 11px; font-weight: 600;">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-                {{ item.verdict }}
-              </span>
+              <span class="plate plate-lock">{{ item.verdict }}</span>
             {% else %}
-              <span class="badge-pill badge-slate" style="font-size: 11px;">
-                {{ item.verdict | default('Evaluated') }}
-              </span>
+              <span class="plate plate-quiet">{{ item.verdict | default('Evaluated') }}</span>
             {% endif %}
           </td>
           <td style="text-align: right;">
-            <button class="btn btn-secondary btn-details-toggle toggle-btn-{{ item.debtor_id }}" data-debtor-id="{{ item.debtor_id }}" aria-expanded="false" aria-controls="details-row-{{ item.debtor_id }}" aria-label="Toggle details for {{ item.debtor_name }}" style="font-size: 12px; padding: 6px 14px; min-height: 44px; min-width: 44px; border-radius: var(--radius-full);">
+            <button class="btn btn-secondary btn-sm btn-details-toggle toggle-btn-{{ item.debtor_id }}" data-debtor-id="{{ item.debtor_id }}" aria-expanded="false" aria-controls="details-row-{{ item.debtor_id }}" aria-label="Toggle details for {{ item.debtor_name }}">
               Details
             </button>
           </td>
         </tr>
 
-        <!-- Expanded Details Row -->
+        <!-- Expanded details row -->
         <tr id="details-row-{{ item.debtor_id }}" class="matrix-row-details">
-          <td colspan="5" style="padding: 12px 18px; background: var(--bg);">
+          <td colspan="5">
             <div class="details-box">
-              <!-- Left Column: Debtor Profile & Why Baseline Erred -->
+              <!-- Left column: debtor profile and why the baseline erred -->
               <div>
-                <div style="margin-bottom: 14px;">
-                  <h4 class="details-heading">Debtor Context &amp; Profile</h4>
-                  <p style="margin: 6px 0 0 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5;">
-                    {{ item.debtor_profile | default(item.rationale) }}
-                  </p>
+                <div>
+                  <h4 class="details-heading">Debtor context &amp; profile</h4>
+                  <p>{{ item.debtor_profile | default(item.rationale) }}</p>
                 </div>
 
-                <div class="callout-erred">
-                  <h4 class="details-heading">Why Baseline Erred</h4>
-                  <p>
-                    {{ item.why_baseline_erred | default("Applied rigid calendar-based escalation blind to account state nuances.") }}
-                  </p>
+                <div class="callout callout-fault">
+                  <h4 class="details-heading">Why baseline erred</h4>
+                  <p>{{ item.why_baseline_erred | default("Applied rigid calendar-based escalation blind to account state nuances.") }}</p>
                 </div>
               </div>
 
-              <!-- Right Column: Why Agent Won & Copy Trigger -->
+              <!-- Right column: why the agent won and the copy trigger -->
               <div>
-                <div class="callout-won">
-                  <h4 class="details-heading">Why Agent Won</h4>
-                  <p>
-                    {{ item.why_agent_won | default(item.rationale) }}
-                  </p>
+                <div class="callout callout-settled">
+                  <h4 class="details-heading">Why agent won</h4>
+                  <p>{{ item.why_agent_won | default(item.rationale) }}</p>
                 </div>
 
                 {% if item.drafted_copy_preview %}
-                <div class="draft-box">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                    <span style="font-size: 12px; font-weight: 700; color: var(--accent);">Drafted Outreach Copy</span>
-                    <span class="badge-pill badge-indigo" style="font-size: 10px;">{{ item.drafted_copy_preview.channel | upper }} &bull; {{ item.drafted_copy_preview.language | upper }}</span>
+                <div class="callout">
+                  <div class="draft-meta">
+                    <h4 class="details-heading" style="margin: 0;">Drafted outreach copy</h4>
+                    <span class="plate plate-quiet">{{ item.drafted_copy_preview.channel | upper }} &bull; {{ item.drafted_copy_preview.language | upper }}</span>
                   </div>
-                  <div style="font-size: 12px; color: var(--text); font-weight: 600; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                  <div class="draft-subject">
                     Subject: {{ item.drafted_copy_preview.subject | default('(No Subject - WhatsApp Template)', true) }}
                   </div>
-                  <button class="btn btn-primary btn-in-btn" style="font-size: 11px; min-height: 40px;" onclick="openCopyModal({{ loop.index0 }}, this)" aria-label="Open full draft preview for {{ item.debtor_name }}">
-                    <span class="btn-text">Open Full Draft Preview</span>
-                    <span class="btn-bubble" aria-hidden="true">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
-                    </span>
-                  </button>
+                  <button class="btn btn-primary btn-sm" onclick="openCopyModal({{ loop.index0 }}, this)" aria-label="Open full draft preview for {{ item.debtor_name }}">Open full draft preview</button>
                 </div>
                 {% else %}
-                <div style="padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--muted); font-size: 12px;">
-                  <em>Outbound communication suppressed by policy envelope ({% if item.agent_strategy == 'WAIT' %}Zero-Touch WAIT Restraint{% else %}Defers to Human Credit Specialist{% endif %}).</em>
+                <div class="callout">
+                  <p class="text-muted"><em>Outbound communication suppressed by policy envelope ({% if item.agent_strategy == 'WAIT' %}Zero-touch WAIT restraint{% else %}Defers to human credit specialist{% endif %}).</em></p>
                 </div>
                 {% endif %}
               </div>
@@ -772,48 +707,46 @@
   </div>
 </section>
 
-<!-- Native Dialog: Drafted Copy Preview Modal (modern-web-guidance) -->
-<dialog id="copy-modal" class="modal-dialog" closedby="any" aria-labelledby="modal-debtor-title">
-  <div class="modal-inner">
-    <div class="modal-header">
-      <div>
-        <h3 id="modal-debtor-title" style="margin: 0; font-size: 17px; color: var(--text);">Drafted Communication Copy</h3>
-        <p id="modal-debtor-sub" style="margin: 3px 0 0 0; font-size: 12px; color: var(--muted);"></p>
-      </div>
-      <button class="btn btn-secondary" style="padding: 10px; min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;" onclick="closeCopyModal()" aria-label="Close dialog">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-      </button>
+<!-- Native dialog: drafted copy preview -->
+<dialog id="copy-modal" class="dialog dialog-wide" closedby="any" aria-labelledby="modal-debtor-title">
+  <div class="dialog-header">
+    <div class="modal-titles">
+      <h3 id="modal-debtor-title">Drafted communication copy</h3>
+      <p id="modal-debtor-sub"></p>
+    </div>
+    <button class="btn btn-secondary btn-sm" onclick="closeCopyModal()" aria-label="Close dialog">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </div>
+
+  <div class="dialog-body">
+    <!-- Metadata plates -->
+    <div id="modal-badges" class="modal-badges"></div>
+
+    <!-- Subject box -->
+    <div class="modal-block">
+      <div class="label" style="margin-bottom: var(--space-2);">Subject line</div>
+      <div id="modal-subject" class="modal-subject"></div>
     </div>
 
-    <div class="modal-body-scroll">
-      <!-- Metadata badges -->
-      <div id="modal-badges" style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px;"></div>
-
-      <!-- Subject Box -->
-      <div style="margin-bottom: 16px;">
-        <label style="display: block; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px;">Subject Line</label>
-        <div id="modal-subject" style="padding: 10px 14px; background: var(--bg); border: 1.5px solid var(--border); border-radius: var(--radius); font-size: 13px; font-weight: 600; color: var(--text); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.03);"></div>
+    <!-- Body box -->
+    <div class="modal-block">
+      <div class="modal-block__bar">
+        <div class="label">Message body copy</div>
+        <button id="btn-copy-clipboard" class="btn btn-primary btn-sm" onclick="copyModalBodyToClipboard()" aria-label="Copy outreach message to clipboard">
+          <span class="btn-copy-text">Copy message</span>
+          <span class="btn-icon" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+          </span>
+        </button>
       </div>
+      <pre id="modal-body" class="pre-block"></pre>
+    </div>
 
-      <!-- Body Box -->
-      <div style="margin-bottom: 18px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-          <label style="font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin: 0;">Message Body Copy</label>
-          <button id="btn-copy-clipboard" class="btn btn-primary btn-in-btn" style="min-height: 44px;" onclick="copyModalBodyToClipboard()" aria-label="Copy outreach message to clipboard">
-            <span class="btn-copy-text">Copy Message</span>
-            <span class="btn-bubble" aria-hidden="true">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-            </span>
-          </button>
-        </div>
-        <pre id="modal-body" class="pre-draft-body"></pre>
-      </div>
-
-      <!-- Compliance indicator -->
-      <div id="modal-compliance" style="display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; padding: 12px 16px; border-radius: var(--radius); flex-wrap: wrap; gap: 10px;">
-        <span id="modal-compliance-text" style="font-weight: 600; display: inline-flex; align-items: center; gap: 8px;"></span>
-        <button class="btn btn-secondary" style="font-size: 12px; padding: 8px 16px; min-height: 44px; border-radius: var(--radius-full);" onclick="closeCopyModal()">Close</button>
-      </div>
+    <!-- Compliance indicator -->
+    <div id="modal-compliance" class="callout modal-compliance">
+      <span id="modal-compliance-text" class="modal-compliance__text"></span>
+      <button class="btn btn-secondary btn-sm" onclick="closeCopyModal()">Close</button>
     </div>
   </div>
 </dialog>
@@ -836,7 +769,7 @@
     const detailsRow = document.getElementById("details-row-" + debtorId);
     const btn = document.querySelector(".toggle-btn-" + debtorId);
     if (!detailsRow) return;
-    
+
     const isOpen = detailsRow.classList.contains("open");
     if (isOpen) {
       detailsRow.classList.remove("open");
@@ -922,51 +855,58 @@
   const copyModal = document.getElementById("copy-modal");
   let modalTriggerElement = null;
 
+  function makePlate(className, svgMarkup, text) {
+    const plate = document.createElement("span");
+    plate.className = "plate " + className;
+    plate.innerHTML = svgMarkup + text;
+    return plate;
+  }
+
   function openCopyModal(index, triggerEl) {
     modalTriggerElement = triggerEl || document.activeElement;
     const item = matrixData[index];
     if (!item || !item.drafted_copy_preview) return;
     const copy = item.drafted_copy_preview;
 
-    document.getElementById("modal-debtor-title").innerText = item.debtor_name + " — Outreach Copy";
-    document.getElementById("modal-debtor-sub").innerText = "Strategy: " + item.agent_strategy + " (" + (item.case_name || item.archetype) + ") • Evaluated Decision";
+    document.getElementById("modal-debtor-title").innerText = item.debtor_name + ": outreach copy";
+    document.getElementById("modal-debtor-sub").innerText = "Strategy: " + item.agent_strategy + " (" + (item.case_name || item.archetype) + ") • Evaluated decision";
     document.getElementById("modal-subject").innerText = copy.subject || "(No Subject - WhatsApp Template)";
     document.getElementById("modal-body").innerText = copy.body || "";
 
     const badgesContainer = document.getElementById("modal-badges");
     badgesContainer.innerHTML = "";
 
-    const chBadge = document.createElement("span");
-    chBadge.className = "badge-pill badge-indigo";
-    chBadge.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right:4px;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>' + (copy.channel || "UNKNOWN").toUpperCase();
-    badgesContainer.appendChild(chBadge);
-
-    const langBadge = document.createElement("span");
-    langBadge.className = "badge-pill badge-slate";
-    langBadge.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right:4px;"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>' + (copy.language || "EN").toUpperCase();
-    badgesContainer.appendChild(langBadge);
-
-    const toneBadge = document.createElement("span");
-    toneBadge.className = "badge-pill badge-slate";
-    toneBadge.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right:4px;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>Tone: ' + (copy.tone || "Firm Commercial");
-    badgesContainer.appendChild(toneBadge);
+    const iconStyle = 'aria-hidden="true" style="margin-right:4px;"';
+    badgesContainer.appendChild(makePlate(
+      "plate-quiet",
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>',
+      (copy.channel || "UNKNOWN").toUpperCase()
+    ));
+    badgesContainer.appendChild(makePlate(
+      "plate-quiet",
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>',
+      (copy.language || "EN").toUpperCase()
+    ));
+    badgesContainer.appendChild(makePlate(
+      "plate-quiet",
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>',
+      "Tone: " + (copy.tone || "firm commercial")
+    ));
 
     const isClean = copy.dark_pattern_clean !== false;
-    const dp = document.createElement("span");
-    dp.className = isClean ? "badge-pill badge-emerald" : "badge-pill badge-rose";
     const shieldSvg = isClean
-      ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right:4px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 12 11 14 15 10"></polyline></svg>'
-      : '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right:4px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
-    dp.innerHTML = shieldSvg + (isClean
-      ? "Anti-Dark-Pattern: Verified Clean"
-      : "Anti-Dark-Pattern: Rewritten by filter");
-    badgesContainer.appendChild(dp);
+      ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 12 11 14 15 10"></polyline></svg>'
+      : '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
+    badgesContainer.appendChild(makePlate(
+      isClean ? "plate-settled" : "plate-route",
+      shieldSvg,
+      isClean ? "Anti-dark-pattern: verified clean" : "Anti-dark-pattern: rewritten by filter"
+    ));
 
     const compliance = document.getElementById("modal-compliance");
     const complianceText = document.getElementById("modal-compliance-text");
-    compliance.style.background = isClean ? "var(--success-light)" : "var(--danger-light)";
-    compliance.style.border = isClean ? "1px solid var(--success-border)" : "1px solid var(--danger-border)";
-    complianceText.style.color = isClean ? "var(--success)" : "var(--danger)";
+    compliance.className = "callout modal-compliance " + (isClean ? "callout-settled" : "callout-route");
+    complianceText.className = "modal-compliance__text " + (isClean ? "text-settled" : "text-route");
     complianceText.innerHTML = isClean
       ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg> <span>Verified anti-dark-pattern compliant &bull; Razorpay link attached</span>'
       : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg> <span>Original draft tripped the anti-dark-pattern filter and was replaced with compliant fallback copy</span>';
@@ -978,7 +918,7 @@
     }
     if (typeof anime !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       anime({
-        targets: '#copy-modal .modal-inner',
+        targets: '#copy-modal',
         scale: [0.96, 1],
         opacity: [0, 1],
         duration: 200,
@@ -1026,15 +966,15 @@
     const text = document.getElementById("modal-body").innerText;
     const btn = document.getElementById("btn-copy-clipboard");
     const textSpan = btn.querySelector(".btn-copy-text");
-    const bubbleSpan = btn.querySelector(".btn-bubble");
+    const iconSpan = btn.querySelector(".btn-icon");
 
     function setSuccess() {
-      if (textSpan && bubbleSpan) {
+      if (textSpan && iconSpan) {
         textSpan.innerText = "Copied to clipboard!";
-        bubbleSpan.innerHTML = checkSvg;
+        iconSpan.innerHTML = checkSvg;
         setTimeout(() => {
-          textSpan.innerText = "Copy Message";
-          bubbleSpan.innerHTML = copySvg;
+          textSpan.innerText = "Copy message";
+          iconSpan.innerHTML = copySvg;
         }, 1800);
       } else {
         const orig = btn.innerText;
@@ -1055,9 +995,9 @@
   }
 
   function fallbackCopy(text, btn) {
-    // document.execCommand("copy") is deprecated — show a helpful fallback instead
+    // document.execCommand("copy") is deprecated, so show a helpful fallback instead
     const textSpan = btn.querySelector(".btn-copy-text");
-    const bubbleSpan = btn.querySelector(".btn-bubble");
+    const iconSpan = btn.querySelector(".btn-icon");
     const originalText = textSpan ? textSpan.innerText : btn.innerText;
     // Select the pre element so the user can manually copy
     const pre = document.getElementById("modal-body");
@@ -1073,7 +1013,7 @@
       btn.innerText = "Select text above to copy";
     }
     setTimeout(() => {
-      if (textSpan) { textSpan.innerText = originalText; if (bubbleSpan) bubbleSpan.innerHTML = copySvg; }
+      if (textSpan) { textSpan.innerText = originalText; if (iconSpan) iconSpan.innerHTML = copySvg; }
       else btn.innerText = originalText;
     }, 2500);
   }
