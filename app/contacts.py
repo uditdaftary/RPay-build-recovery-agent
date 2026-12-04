@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -112,3 +113,69 @@ def resolve_delivery(intended_email: str) -> tuple[str, str | None]:
     if not allowed or intended_email.strip().lower() == allowed.strip().lower():
         return intended_email, None
     return allowed, intended_email
+
+
+# ------------------------------------------------------------------------- redaction
+#
+# The operator console, its queue API and the audit export are readable without a key, and
+# all three carry contact data: queued items hold the recipient, `channel.*` audit rows hold
+# the delivered and intended addresses, and a redirected draft names the intended address in
+# its subject and body. Anything shown to a visitor passes through `redact_contacts` first.
+
+REDACTED = "[redacted]"
+
+# Keys whose string value is a contact by construction, wherever they appear.
+_CONTACT_KEYS = frozenset(
+    {
+        "email",
+        "phone",
+        "recipient",
+        "recipient_email",
+        "recipient_phone",
+        "intended_recipient",
+        "redirected_from",
+        "to",
+    }
+)
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+# A `+`-prefixed international number, or a bare Indian mobile (ten digits starting 6-9,
+# optionally behind 91). Deliberately narrow: dates, amounts and `UTR123456789` survive.
+_PHONE = re.compile(r"\+\d[\d \-]{7,15}\d|(?<![\w+])(?:91)?[6-9]\d{9}(?!\w)")
+
+
+def _known_contact_values() -> list[str]:
+    values = [allowed_recipient()]
+    for entry in _load().values():
+        if isinstance(entry, dict):
+            values.extend(str(entry.get(key) or "") for key in ("email", "phone"))
+    # Longest first, so an address is never half-replaced by a shorter one inside it.
+    return sorted({value.strip() for value in values if value.strip()}, key=len, reverse=True)
+
+
+def redact_contacts(value: Any) -> Any:
+    """A copy of `value` with every email address and phone number replaced.
+
+    Three nets, because any one alone misses something: known contact values from the
+    directory and `ALLOWED_RECIPIENT` (exact, case-insensitive), any string under a contact
+    key, and email/phone patterns in free text such as a redirected draft's body.
+    """
+    known = [re.compile(re.escape(v), re.IGNORECASE) for v in _known_contact_values()]
+
+    def scrub_text(text: str) -> str:
+        for pattern in known:
+            text = pattern.sub(REDACTED, text)
+        text = _EMAIL.sub(REDACTED, text)
+        return _PHONE.sub(REDACTED, text)
+
+    def walk(node: Any, key: str | None = None) -> Any:
+        if isinstance(node, dict):
+            return {k: walk(v, str(k)) for k, v in node.items()}
+        if isinstance(node, list | tuple):
+            return [walk(item) for item in node]
+        if isinstance(node, str):
+            if key in _CONTACT_KEYS and node.strip():
+                return REDACTED
+            return scrub_text(node)
+        return node
+
+    return walk(value)
