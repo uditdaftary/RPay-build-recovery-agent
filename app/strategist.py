@@ -20,7 +20,7 @@ import json
 from datetime import date
 from typing import Any
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, PrivateAttr, ValidationError
 
 from app import audit, contact_history, llm
 from app.config import PUBLIC_BASE_URL
@@ -39,6 +39,11 @@ from app.envelope import (
 )
 from app.ledger import AS_OF, InvoiceState, agent_view, format_inr
 from app.ledger import balance_paise as _balance_paise
+
+# Offline reasons the strategist itself assigns; the model layer assigns the rest.
+POLICY_RULE = "policy_rule"  # decided by a hard rule; no model was consulted
+MODEL_UNAVAILABLE = "model_unavailable"
+MODEL_OUTPUT_UNPARSEABLE = "model_output_unparseable"
 
 
 class RejectedAction(BaseModel):
@@ -66,6 +71,30 @@ class StrategistDecision(BaseModel):
     # Attached only when the decision actually reaches the debtor; a WAIT or a handoff has
     # nobody to send it to. The strategist sets it, the model never sees it.
     resolution_url: str | None = None
+
+    # Whether a live model made this decision. Private attributes on purpose: this class is
+    # the `response_schema` sent to the model, and a field here would both change the
+    # measured prompt and invite the model to write its own provenance. Private attributes
+    # appear in neither the JSON schema nor `model_dump`.
+    _live: bool = PrivateAttr(default=False)
+    _offline_reason: str | None = PrivateAttr(default="unlabelled")
+
+    @property
+    def live(self) -> bool:
+        return self._live
+
+    @property
+    def offline_reason(self) -> str | None:
+        """Why the live model did not make this decision; None when it did."""
+        return self._offline_reason
+
+    def label(self, *, live: bool, offline_reason: str | None = None) -> StrategistDecision:
+        """Record provenance. A live decision carries no reason; an offline one must."""
+        if not live and not offline_reason:
+            raise ValueError("an offline decision must say why it is offline")
+        self._live = live
+        self._offline_reason = None if live else offline_reason
+        return self
 
 
 SYSTEM_PROMPT = """You are an expert B2B Receivables Recovery Strategist for Indian MSMEs.
@@ -215,6 +244,8 @@ def _record_decision(decision: StrategistDecision, **provenance: Any) -> None:
         # The payment surface this decision points the debtor at, so the audit trail carries
         # the link that was actually sent rather than one reconstructed later.
         resolution_url=decision.resolution_url,
+        live=decision.live,
+        offline_reason=decision.offline_reason,
         **provenance,
     )
 
@@ -276,7 +307,7 @@ def decide_for_debtor(
             confidence=1.0,
             review_required=False,
             action_class=ActionClass.AUTOMATABLE,
-        )
+        ).label(live=False, offline_reason=POLICY_RULE)
         _record_decision(decision)
         return decision
 
@@ -364,7 +395,7 @@ Return your structured decision according to the schema. Ensure strategy is one 
     # the failure is recorded under its own event and the debtor lands on a human, rather
     # than being quietly filed as a decision nobody made.
     try:
-        raw_json = llm.complete(
+        completion = llm.complete(
             user_prompt,
             system=SYSTEM_PROMPT,
             response_schema=StrategistDecision,
@@ -393,17 +424,19 @@ Return your structured decision according to the schema. Ensure strategy is one 
             confidence=0.0,
             review_required=True,
             action_class=ActionClass.REVIEW_REQUIRED,
-        )
+        ).label(live=False, offline_reason=MODEL_UNAVAILABLE)
         _record_decision(decision)
         return decision
 
     try:
-        data = json.loads(raw_json)
+        data = json.loads(completion.text)
         # Ensure debtor fields are populated
         data["debtor_id"] = debtor_id
         data["debtor_name"] = debtor_name
         data["rejected_actions"] = _usable_rejections(data.get("rejected_actions"), debtor_id)
-        decision = StrategistDecision.model_validate(data)
+        decision = StrategistDecision.model_validate(data).label(
+            live=completion.live, offline_reason=completion.offline_reason
+        )
     except Exception as exc:
         fallback_strategy = _safe_fallback(envelope)
         audit.record(
@@ -424,6 +457,9 @@ Return your structured decision according to the schema. Ensure strategy is one 
             confidence=0.5,
             review_required=True,
             action_class=ActionClass.REVIEW_REQUIRED,
+        ).label(
+            live=False,
+            offline_reason=MODEL_OUTPUT_UNPARSEABLE if completion.live else completion.offline_reason,
         )
 
     # Hard guardrail verification: ensure strategy is in permitted set
