@@ -621,11 +621,15 @@ class TestStatuteAndDisputes(unittest.TestCase):
 
     def test_mandate_webhook_simulate_endpoint(self) -> None:
         """Verify POST /api/mandate/simulate-webhook endpoint."""
+        from unittest.mock import patch
+
         from fastapi.testclient import TestClient
 
         from app.server import app
 
+        self.enterContext(patch.dict("os.environ", {"OPERATOR_API_KEY": "statute-op-key"}))
         client = TestClient(app)
+        client.headers["X-Operator-Key"] = "statute-op-key"
 
         # Insufficient funds
         res = client.post(

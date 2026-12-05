@@ -18,6 +18,7 @@ from typing import Any
 
 from app import audit, store
 from app.channels import dispatch_message
+from app.contacts import redact_contacts
 from app.messages import DraftedMessage
 
 _OPERATOR_LOCK = threading.Lock()
@@ -111,12 +112,33 @@ def queue_for_review(
     return item
 
 
-def get_review_queue() -> list[dict[str, Any]]:
-    """Retrieve all items currently waiting in review-first mode."""
+def get_review_queue(limit: int | None = None) -> list[dict[str, Any]]:
+    """Items waiting in review-first mode; at most `limit` of them when one is given."""
     if store.is_enabled():
-        return store.list_review_queue()
+        return store.list_review_queue(limit)
     with _OPERATOR_LOCK:
-        return [item for items in _REVIEW_QUEUE.values() for item in items]
+        items = [item for items in _REVIEW_QUEUE.values() for item in items]
+    return items if limit is None else items[:limit]
+
+
+def review_queue_count() -> int:
+    if store.is_enabled():
+        return store.count_review_queue()
+    with _OPERATOR_LOCK:
+        return sum(len(items) for items in _REVIEW_QUEUE.values())
+
+
+def review_queue_window(limit: int) -> list[dict[str, Any]]:
+    """Each debtor's oldest pending item, at most `limit` of them: the rows the console renders.
+
+    One row per debtor because `approve_review_item` and `reject_review_item` take a debtor
+    id and act on that debtor's oldest item. A flat first-N would hand the first few
+    debtors' whole backlogs the window and leave every later debtor without buttons.
+    """
+    if store.is_enabled():
+        return store.review_queue_window(limit)
+    with _OPERATOR_LOCK:
+        return [items[0] for items in _REVIEW_QUEUE.values() if items][:limit]
 
 
 def _requeue(debtor_id: str, item: dict[str, Any]) -> None:
@@ -133,7 +155,7 @@ def approve_review_item(debtor_id: str) -> dict[str, Any] | None:
     # The kill switch is checked before anything is taken off the queue, so a halted agent
     # leaves the queue exactly as it found it.
     if is_kill_switch_active():
-        if not get_review_queue():
+        if review_queue_count() == 0:
             return None
         audit.record("operator.approval_blocked_by_kill_switch", debtor_id=debtor_id)
         return {"approved": False, "error": "master kill switch is currently active"}
@@ -239,9 +261,18 @@ def _sanitize_csv_cell(val: Any) -> Any:
     return val
 
 
-def export_audit_events(format_type: str = "json") -> str:
-    """Export complete append-only audit trail in JSON or CSV format."""
-    events = audit.read_all()
+def export_audit_events(
+    format_type: str = "json", *, redact: bool = False, limit: int | None = None
+) -> str:
+    """Export the append-only audit trail in JSON or CSV format.
+
+    `limit` exports only the newest `limit` events, read bounded at the source; `redact`
+    scrubs contact details from that bounded set before formatting. Both are for a reader
+    without an operator key, who must not be able to make the server read the whole log.
+    """
+    events = audit.read_all() if limit is None else audit.read_latest(limit)
+    if redact:
+        events = redact_contacts(events)
     if format_type.lower() == "csv":
         output = io.StringIO()
         standard_keys = ["event", "ts", "debtor_id", "invoice_id", "strategy", "reason", "error"]

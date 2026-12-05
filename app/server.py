@@ -14,14 +14,20 @@ closes the tab mid-redirect. Suppression therefore hangs off the webhook alone.
 """
 
 import contextvars
+import hashlib
 import hmac
 import json
 import logging
 import os
+import re
+import secrets
 import threading
-from collections import OrderedDict
+from collections import Counter, OrderedDict
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from copy import deepcopy
 from datetime import date, timedelta
+from typing import Any
 
 import razorpay
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -31,7 +37,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
-from app import audit, config, contacts, razorpay_gateway, replay, store
+from app import audit, config, contacts, llm, razorpay_gateway, replay, store
 from app.config import PROJECT_ROOT, business_today
 from app.contact_history import MAX_PROMISE_WINDOWS_WITHOUT_SETTLEMENT
 from app.disputes import (
@@ -53,9 +59,12 @@ from app.operator import (
     get_review_queue,
     is_kill_switch_active,
     reject_review_item,
+    review_queue_count,
+    review_queue_window,
     set_kill_switch,
 )
-from run_experiment import isolated_audit_log, run_experiment
+from app.strategist import POLICY_RULE
+from run_experiment import _deterministic_mock_llm, isolated_audit_log, run_experiment
 
 DISPUTE_EVIDENCE_MAP: dict[DisputeCategory, str] = {
     DisputeCategory.GOODS_SERVICES: "Inspection Report / Lorry Receipt (LR) Copy / Damage Photos",
@@ -72,6 +81,105 @@ DISPUTE_EVIDENCE_MAP: dict[DisputeCategory, str] = {
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="PayUpPal")
+
+
+# ---------------------------------------------------------------------------
+# Visitor identity
+# ---------------------------------------------------------------------------
+#
+# Anyone with the link may ask for live model decisions, capped per visitor. The cap is
+# charged to a random id in an HMAC-signed cookie. Its own secret, not the operator key or
+# a Razorpay secret: one secret, one purpose, and rotating the operator key must not reset
+# every visitor's budget. A cookie that fails verification is treated as no cookie, so a
+# forged or edited id buys nothing but a fresh visitor - which the daily cap still bounds.
+
+VISITOR_COOKIE = "payuppal_visitor"
+VISITOR_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
+_VISITOR_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{22,64}")
+_SIGNATURE_PATTERN = re.compile(r"[0-9a-f]{64}")
+
+
+def _visitor_cookie_secret() -> bytes | None:
+    """The cookie-signing secret, or None with visitor live mode switched off.
+
+    Not fatal. This module is also checkout, the resolution page and the Razorpay webhook,
+    which is the system of record for settlement, and a missing visitor-mode secret must
+    not take those down. Without it no visitor can be identified, so no visitor budget can
+    be charged and every visitor live run is served by the stand-in.
+    """
+    secret = os.getenv("VISITOR_COOKIE_SECRET", "").strip()
+    if len(secret) < 32:
+        logger.error(
+            "VISITOR_COOKIE_SECRET is unset or shorter than 32 characters, so visitor live "
+            "mode is OFF: visitors get the deterministic stand-in. Everything else keeps "
+            "working. Generate one with "
+            "`python -c \"import secrets; print(secrets.token_urlsafe(48))\"`."
+        )
+        return None
+    return secret.encode("utf-8")
+
+
+_VISITOR_SECRET = _visitor_cookie_secret()
+
+if not llm.durable_ledger_available():
+    # Once, at startup: every visitor live call would otherwise log its own refusal.
+    logger.warning(
+        "visitor live mode is OFF: DATABASE_URL is unset, so the spend ledger would be "
+        "per-process and the daily cap would not be global. Set DATABASE_URL, or set "
+        "LIVE_LLM_ALLOW_EPHEMERAL_BUDGET=1 for local development."
+    )
+
+
+def _visitor_signature(visitor_id: str) -> str:
+    assert _VISITOR_SECRET is not None, "callers check the secret first"
+    return hmac.new(_VISITOR_SECRET, visitor_id.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def verified_visitor_id(cookie: str | None) -> str | None:
+    """The visitor id inside a cookie this server signed, or None."""
+    if _VISITOR_SECRET is None or not cookie or len(cookie) > 160:
+        return None
+    visitor_id, _, signature = cookie.rpartition(".")
+    if not _VISITOR_ID_PATTERN.fullmatch(visitor_id) or not _SIGNATURE_PATTERN.fullmatch(signature):
+        return None
+    if not hmac.compare_digest(signature, _visitor_signature(visitor_id)):
+        return None
+    return visitor_id
+
+
+def _is_https(request: Request) -> bool:
+    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    return request.url.scheme == "https" or forwarded == "https"
+
+
+@app.middleware("http")
+async def visitor_identity(request: Request, call_next):  # type: ignore[no-untyped-def]
+    if _VISITOR_SECRET is None:
+        # No way to sign an identity, so none is issued; see _visitor_cookie_secret.
+        request.state.visitor_id = None
+        return await call_next(request)
+    cookie = request.cookies.get(VISITOR_COOKIE)
+    visitor_id = verified_visitor_id(cookie)
+    issue = visitor_id is None
+    if issue:
+        if cookie:
+            logger.warning("visitor cookie failed verification; issuing a new visitor id")
+        visitor_id = secrets.token_urlsafe(24)
+    request.state.visitor_id = visitor_id
+    response = await call_next(request)
+    if issue:
+        response.set_cookie(
+            VISITOR_COOKIE,
+            f"{visitor_id}.{_visitor_signature(visitor_id)}",
+            max_age=VISITOR_COOKIE_MAX_AGE,
+            httponly=True,
+            samesite="lax",
+            # Only over https: a Secure cookie is never sent back over plain http, which
+            # would make every local request a new visitor.
+            secure=_is_https(request),
+            path="/",
+        )
+    return response
 templates = Jinja2Templates(directory=str(PROJECT_ROOT / "app" / "templates"))
 
 # Stylesheets, scripts and the brand mark. The directory is inside `app/`, which
@@ -219,22 +327,6 @@ OPERATOR_QUEUE_PAGE_SIZE = 25
 
 # How many `decision.made` rows the console's decision log renders.
 OPERATOR_DECISION_LOG_SIZE = 25
-
-
-def _console_queue_window(queue: list[dict]) -> list[dict]:
-    """The queue rows the console renders: the oldest pending action per debtor.
-
-    A flat `queue[:N]` assumed the queue was one FIFO. Without a database it is not -
-    `get_review_queue` flattens a dict keyed by debtor, so the first N rows were the
-    first few debtors' entire backlogs and every debtor after them lost their Approve
-    and Reject buttons. One row per debtor is also exactly what the actions need, since
-    `approve_review_item` and `reject_review_item` take a debtor id and act on that
-    debtor's oldest item - the row rendered here.
-    """
-    oldest_per_debtor: dict[str, dict] = {}
-    for item in queue:
-        oldest_per_debtor.setdefault(item.get("debtor_id"), item)
-    return list(oldest_per_debtor.values())[:OPERATOR_QUEUE_PAGE_SIZE]
 
 
 # The debtor-facing bounds. Kept together and above the page that publishes them into the
@@ -833,32 +925,6 @@ def raise_dispute(body: DisputeRequest) -> JSONResponse:
 
 
 # ---------------------------------------------------------------------------
-# Mandate Simulation Webhook
-# ---------------------------------------------------------------------------
-
-
-class MandateWebhookSimulateRequest(BaseModel):
-    mandate_id: str
-    failure_code: MandateFailureCode
-    failure_date: date | None = None
-
-
-@app.post("/api/mandate/simulate-webhook")
-def simulate_mandate_webhook(body: MandateWebhookSimulateRequest) -> JSONResponse:
-    f_date = body.failure_date or business_today()
-    plan = plan_mandate_retries(body.mandate_id, body.failure_code, f_date)
-    return JSONResponse(
-        {
-            "ok": True,
-            "mandate_id": plan.mandate_id,
-            "failure_code": plan.failure_code.value,
-            "retry_dates": [d.isoformat() for d in plan.retry_dates],
-            "strategy_notes": plan.strategy_notes,
-        }
-    )
-
-
-# ---------------------------------------------------------------------------
 # Operator Console: Review-First Mode, Kill Switch & Audit Exporter
 # ---------------------------------------------------------------------------
 
@@ -879,12 +945,59 @@ def _extract_operator_key(request: Request) -> str | None:
     return None
 
 
-def verify_operator_auth(request: Request) -> str:
+def verified_operator_key(request: Request) -> str | None:
+    """The request's operator key if it matches `OPERATOR_API_KEY`, else None.
+
+    An unset `OPERATOR_API_KEY` matches nothing. Compared as bytes: `compare_digest` raises
+    on a non-ASCII str, which turned a malformed key into a 500.
+    """
     expected = os.getenv("OPERATOR_API_KEY", "").strip()
     key = _extract_operator_key(request)
-    if not expected or not key or not hmac.compare_digest(key, expected):
+    if not expected or not key:
+        return None
+    if not hmac.compare_digest(key.encode("utf-8"), expected.encode("utf-8")):
+        return None
+    return key
+
+
+def verify_operator_auth(request: Request) -> str:
+    """Gate for every route that changes state or dispatches. Fails closed."""
+    key = verified_operator_key(request)
+    if key is None:
         raise HTTPException(status_code=401, detail="Unauthorized operator access")
     return key
+
+
+# ---------------------------------------------------------------------------
+# Mandate Simulation Webhook
+# ---------------------------------------------------------------------------
+
+
+class MandateWebhookSimulateRequest(BaseModel):
+    # Bounded: the route is public, it writes this string into the audit log, and that log
+    # is now readable by anyone through the operator export.
+    mandate_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
+    failure_code: MandateFailureCode
+    failure_date: date | None = None
+
+
+@app.post("/api/mandate/simulate-webhook")
+def simulate_mandate_webhook(
+    body: MandateWebhookSimulateRequest, _: str = Depends(verify_operator_auth)
+) -> JSONResponse:
+    """Operator-only. A simulator no page calls, which writes a durable audit row: left
+    public, it was an anonymous way to grow the log the export publishes."""
+    f_date = body.failure_date or business_today()
+    plan = plan_mandate_retries(body.mandate_id, body.failure_code, f_date)
+    return JSONResponse(
+        {
+            "ok": True,
+            "mandate_id": plan.mandate_id,
+            "failure_code": plan.failure_code.value,
+            "retry_dates": [d.isoformat() for d in plan.retry_dates],
+            "strategy_notes": plan.strategy_notes,
+        }
+    )
 
 
 class KillSwitchRequest(BaseModel):
@@ -898,30 +1011,37 @@ class ReviewActionRequest(BaseModel):
 
 @app.get("/operator", response_class=HTMLResponse)
 def operator_dashboard(request: Request) -> HTMLResponse:
-    """Render operator dashboard with live kill switch and review queue."""
-    # Authenticate before touching the store. Reading the queue first meant every
-    # anonymous request ran an unbounded SELECT over it and only then returned 401,
-    # which is unauthenticated database load on a publicly reachable deployment.
-    expected = os.getenv("OPERATOR_API_KEY", "").strip()
-    key = _extract_operator_key(request)
-    if not expected or not key or not hmac.compare_digest(key, expected):
-        return HTMLResponse(
-            "<h1>401 Unauthorized</h1><p>Invalid or missing operator credentials.</p>",
-            status_code=401,
-        )
-    queue = get_review_queue()
+    """The operator console. Readable by anyone; only a key holder can act on it.
+
+    Without a key the page is a read-only view with contact details redacted. Every control
+    on it posts to a route behind `verify_operator_auth`, so rendering the buttons to a
+    visitor grants nothing; `is_operator` lets the template say so.
+    """
+    operator_key = verified_operator_key(request)
+    is_operator = operator_key is not None
+    # Bounded at the source for everyone, key or not: a window of one row per debtor and a
+    # separate count, never a full read of a queue whose rows each carry a drafted message.
+    window = review_queue_window(OPERATOR_QUEUE_PAGE_SIZE)
+    queue_total = review_queue_count()
+    # The decision log the console renders is the audit log itself, newest first. Read
+    # bounded rather than filtered after the fact: the log grows by a row per decision per
+    # run and the page shows 25 of them.
+    decisions = audit.read_recent("decision.made", OPERATOR_DECISION_LOG_SIZE)[::-1]
+    if not is_operator:
+        window = contacts.redact_contacts(window)
+        decisions = contacts.redact_contacts(decisions)
     return templates.TemplateResponse(
         request,
         "operator.html",
         {
             "kill_switch_active": is_kill_switch_active(),
-            "queue": _console_queue_window(queue),
-            "queue_total": len(queue),
-            "operator_key": key,
-            # The decision log the console renders is the audit log itself, newest first.
-            # Read bounded rather than filtered after the fact: the log grows by a row per
-            # decision per run and the page shows 25 of them.
-            "decisions": audit.read_recent("decision.made", OPERATOR_DECISION_LOG_SIZE)[::-1],
+            "queue": window,
+            "queue_total": queue_total,
+            # Only a key that verified. Echoing whatever was supplied would write an attacker's
+            # string into the page's links and script.
+            "operator_key": operator_key,
+            "is_operator": is_operator,
+            "decisions": decisions,
             "audit_log_ephemeral": audit.ephemeral_fallback_active(),
         },
     )
@@ -937,9 +1057,27 @@ def toggle_kill_switch(
 
 
 @app.get("/api/operator/queue")
-def list_review_queue(_: str = Depends(verify_operator_auth)) -> JSONResponse:
-    """Return all pending review-first actions."""
-    return JSONResponse({"queue": get_review_queue()})
+def list_review_queue(request: Request) -> JSONResponse:
+    """Pending review-first actions.
+
+    The key holder gets every item. Anyone else gets the oldest OPERATOR_QUEUE_PAGE_SIZE,
+    read bounded in SQL and redacted, with the true total alongside.
+    """
+    is_operator = verified_operator_key(request) is not None
+    if is_operator:
+        queue = get_review_queue()
+        limit = None
+    else:
+        limit = OPERATOR_QUEUE_PAGE_SIZE
+        queue = contacts.redact_contacts(get_review_queue(limit))
+    return JSONResponse(
+        {
+            "queue": queue,
+            "queue_total": review_queue_count(),
+            "queue_limit": limit,
+            "is_operator": is_operator,
+        }
+    )
 
 
 @app.post("/api/operator/approve")
@@ -968,13 +1106,27 @@ def reject_action(
 
 
 @app.get("/api/operator/export")
-def export_audit_log(
-    format: str = "json", _: str = Depends(verify_operator_auth)
-) -> Response:
-    """Export complete audit trail in JSON or CSV format."""
-    exported = export_audit_events(format_type=format)
-    media_type = "application/json" if format.lower() == "json" else "text/csv"
-    headers = {"Content-Disposition": f'attachment; filename="audit_events.{format.lower()}"'}
+def export_audit_log(request: Request, format: str = "json") -> Response:
+    """Export the audit trail as JSON or CSV; contact details redacted without a key.
+
+    The key holder gets the whole log. Anyone else gets the newest
+    VISITOR_EXPORT_MAX_EVENTS events, read bounded at the source and redacted. The body stays
+    a bare list of events (JSON) or rows (CSV), so `is_operator` and the bound travel in the
+    `X-Operator-View` and `X-Export-Event-Limit` headers rather than reshaping the file.
+    """
+    format_type = format.lower()
+    # Validated, not passed through: it is interpolated into Content-Disposition.
+    if format_type not in ("json", "csv"):
+        raise HTTPException(status_code=400, detail="format must be json or csv")
+    is_operator = verified_operator_key(request) is not None
+    limit = None if is_operator else config.VISITOR_EXPORT_MAX_EVENTS
+    exported = export_audit_events(format_type=format_type, redact=not is_operator, limit=limit)
+    media_type = "application/json" if format_type == "json" else "text/csv"
+    headers = {
+        "Content-Disposition": f'attachment; filename="audit_events.{format_type}"',
+        "X-Operator-View": "true" if is_operator else "false",
+        "X-Export-Event-Limit": "none" if limit is None else str(limit),
+    }
     return Response(content=exported, media_type=media_type, headers=headers)
 
 
@@ -1048,23 +1200,65 @@ _RESULTS_CACHE: OrderedDict[tuple[int, str], dict[str, object]] = OrderedDict()
 _RESULTS_CACHE_MAX = 8
 
 
-def _require_default_results_params(request: Request, seed: int, as_of: str, live_llm: bool) -> None:
+def _require_default_results_params(request: Request, seed: int, as_of: str) -> None:
     """Anything beyond the published demo run costs a full experiment, so it needs a key.
 
-    `live_llm` spends real model budget; a non-default `seed` or `as_of` spends CPU and a
-    cache slot. All three are unauthenticated query parameters, so they are gated together
-    rather than one at a time.
+    A non-default `seed` or `as_of` spends CPU and a cache slot. `live_llm` is open to
+    visitors: it spends model budget, and that is bounded per visitor and per day by
+    `llm.visitor_budget` instead of by the key.
     """
-    if live_llm or seed != DEFAULT_RESULTS_SEED or as_of != DEFAULT_RESULTS_AS_OF:
+    if seed != DEFAULT_RESULTS_SEED or as_of != DEFAULT_RESULTS_AS_OF:
         verify_operator_auth(request)
+
+
+def _decision_provenance(decisions: list, *, replayed: bool) -> dict[str, object]:
+    """Which decisions a live model made, and why the rest were not.
+
+    `live_mode` ignores policy-rule decisions (an opted-out debtor is decided by a rule in
+    either mode), so a fully live run reads "live" and a run that ran out of budget partway
+    reads "mixed" rather than claiming to be either.
+    """
+    reasons = Counter(d.offline_reason for d in decisions if not d.live)
+    live = sum(1 for d in decisions if d.live)
+    model_path_offline = sum(n for reason, n in reasons.items() if reason != POLICY_RULE)
+    if live and model_path_offline:
+        mode = "mixed"
+    elif live:
+        mode = "live"
+    else:
+        mode = "offline"
+    return {
+        "live_mode": mode,
+        "replayed": replayed,
+        "provenance_summary": {
+            "live": live,
+            "offline": len(decisions) - live,
+            "offline_reasons": dict(sorted(reasons.items())),
+        },
+        "decision_provenance": [
+            {
+                "debtor_id": d.debtor_id,
+                "strategy": d.strategy.value,
+                "live": d.live,
+                "offline_reason": d.offline_reason,
+            }
+            for d in decisions
+        ],
+    }
 
 
 def get_results_data(
     seed: int = 42,
     as_of: str = "2026-08-26",
     live_llm: bool = False,
+    live_scope: Callable[[], AbstractContextManager[Any]] | None = None,
 ) -> dict[str, object]:
-    """Execute evaluation run and return enriched benchmark results."""
+    """Execute evaluation run and return enriched benchmark results.
+
+    A live run executes inside `live_scope()` when one is given: the server passes a
+    visitor's budget, which falls back to the deterministic stand-in, labelled offline,
+    once the budget or the day's cap runs out. Without one the run is unscoped.
+    """
     cache_key = (seed, as_of)
     if not live_llm and cache_key in _RESULTS_CACHE:
         # A copy, not the stored dict. Handing out the cached object makes every caller a
@@ -1075,9 +1269,14 @@ def get_results_data(
         # A live run costs real model budget and is not repeatable — asked again on the same
         # seed the model can escalate a different account — so a captured run for this seed
         # is replayed rather than re-asked. Absent a capture, it runs for real.
-        exp = (replay.load(seed, as_of) if live_llm else None) or run_experiment(
-            seed=seed, as_of=as_of, live_llm=live_llm
-        )
+        exp = replay.load(seed, as_of) if live_llm else None
+        replayed = exp is not None
+        if exp is None:
+            if live_llm and live_scope is not None:
+                with live_scope():
+                    exp = run_experiment(seed=seed, as_of=as_of, live_llm=True)
+            else:
+                exp = run_experiment(seed=seed, as_of=as_of, live_llm=live_llm)
 
         ledger = generate(seed=seed)
         if as_of:
@@ -1131,12 +1330,19 @@ def get_results_data(
                 "why_baseline_erred": details.get("why_baseline_erred", ""),
                 "why_agent_won": details.get("why_agent_won", ""),
                 "drafted_copy_preview": copy_preview,
+                "agent_live": agent_dec.live if agent_dec else None,
+                "agent_offline_reason": agent_dec.offline_reason if agent_dec else None,
             })
 
+        provenance = _decision_provenance(exp.agent_decisions, replayed=replayed)
         res_data = {
             "seed": exp.seed,
             "as_of": exp.as_of,
-            "is_live_llm": exp.is_live_llm,
+            # True only when every model-path decision came from the live model: a run that
+            # fell back to the stand-in partway must not be presented as live.
+            "is_live_llm": provenance["live_mode"] == "live",
+            "live_requested": live_llm,
+            **provenance,
             "portfolio": {
                 "total_book_value_paise": exp.portfolio.total_book_value_paise,
                 "total_book_value_inr": exp.portfolio.book_value_inr,
@@ -1161,6 +1367,31 @@ def get_results_data(
         return res_data
 
 
+def _live_scope(
+    request: Request, viewer: dict[str, object]
+) -> Callable[[], AbstractContextManager[Any]] | None:
+    """What a live run from this request executes inside.
+
+    An operator is metered, never capped: the owner demos with the key and must not be cut
+    off by visitor spend. A visitor is charged to their budget.
+    """
+    if viewer["is_operator"]:
+        return lambda: llm.operator_metering(_deterministic_mock_llm)
+    visitor_id = request.state.visitor_id
+    reason = None if visitor_id is not None else llm.VISITOR_IDENTITY_UNAVAILABLE
+    return lambda: llm.visitor_budget(visitor_id, _deterministic_mock_llm, offline_reason=reason)
+
+
+def _viewer_fields(request: Request) -> dict[str, object]:
+    """Who is asking and what live-model budget they have, for the results JSON and page."""
+    is_operator = verified_operator_key(request) is not None
+    budget = llm.budget_status(request.state.visitor_id)
+    if is_operator:
+        # An operator's live runs are not charged to a visitor budget.
+        budget["live_available"] = bool(config.GOOGLE_API_KEY and llm.model_chain())
+    return {"is_operator": is_operator, "live_budget_applies": not is_operator, **budget}
+
+
 @app.get("/api/results")
 def get_api_results(
     request: Request,
@@ -1176,11 +1407,15 @@ def get_api_results(
             date.fromisoformat(as_of)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Invalid as_of date parameter: {exc}") from exc
-    _require_default_results_params(request, seed, as_of, live_llm)
+    _require_default_results_params(request, seed, as_of)
 
+    viewer = _viewer_fields(request)
     try:
-        data = get_results_data(seed=seed, as_of=as_of, live_llm=live_llm)
-        return JSONResponse(data)
+        data = get_results_data(
+            seed=seed, as_of=as_of, live_llm=live_llm, live_scope=_live_scope(request, viewer)
+        )
+        # Budget read after the run, so the figure reflects what this request spent.
+        return JSONResponse({**data, **_viewer_fields(request)})
     except Exception as exc:
         logger.exception("Failed to compute benchmark results: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -1200,15 +1435,19 @@ def results_page(
             date.fromisoformat(as_of)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Invalid as_of date parameter: {exc}") from exc
-    _require_default_results_params(request, seed, as_of, live_llm)
+    _require_default_results_params(request, seed, as_of)
 
+    viewer = _viewer_fields(request)
     try:
-        data = get_results_data(seed=seed, as_of=as_of, live_llm=live_llm)
+        data = get_results_data(
+            seed=seed, as_of=as_of, live_llm=live_llm, live_scope=_live_scope(request, viewer)
+        )
+        viewer = _viewer_fields(request)
     except Exception as exc:
         logger.exception("Failed to load results page data: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    operator_key = _extract_operator_key(request)
+    operator_key = verified_operator_key(request)
     return templates.TemplateResponse(
         request,
         "results.html",
@@ -1216,12 +1455,20 @@ def results_page(
             "data": data,
             "seed": seed,
             "as_of": as_of,
-            "live_llm": live_llm,
+            # The current template badges "Live LLM (Gemini)" off this flag, so it is the
+            # truth (every model-path decision was live), not the request. A run that fell
+            # back to the stand-in, wholly or partway, must not wear the live badge.
+            "live_llm": data["is_live_llm"],
+            "live_requested": live_llm,
+            "live_mode": data["live_mode"],
             "portfolio": data["portfolio"],
             "comparative_metrics": data["comparative_metrics"],
             "strategy_distribution": data["strategy_distribution"],
             "adjudication_matrix": data["adjudication_matrix"],
             "operator_key": operator_key,
+            # is_operator, live_budget_applies, cap_usd, remaining_usd, daily_cap_usd,
+            # daily_remaining_usd, live_available
+            **viewer,
         },
     )
 

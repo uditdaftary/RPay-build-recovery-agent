@@ -170,12 +170,12 @@ def _flaky_model(failing_debtor: str, failures: int):
     """The strategist's `complete`: the offline stand-in, except one debtor's call fails."""
     left = {"n": failures}
 
-    def complete(prompt: str, **kwargs: object) -> str:
+    def complete(prompt: str, **kwargs: object) -> llm.Completion:
         debtor_id = _extract_json_section(prompt, "DEBTOR PROFILE:")["debtor_id"]
         if debtor_id == failing_debtor and left["n"] > 0:
             left["n"] -= 1
             raise RuntimeError("503 UNAVAILABLE")
-        return _deterministic_mock_llm(prompt, **kwargs)
+        return llm.Completion(_deterministic_mock_llm(prompt, **kwargs), live=True)
 
     return complete
 
@@ -304,12 +304,12 @@ def test_the_report_from_the_saved_runs_reproduces_the_published_figures():
 def test_an_unparseable_answer_is_scored_as_the_models_and_never_re_asked(monkeypatch, unpaced):
     asked: Counter[str] = Counter()
 
-    def complete(prompt: str, **kwargs: object) -> str:
+    def complete(prompt: str, **kwargs: object) -> llm.Completion:
         debtor_id = _extract_json_section(prompt, "DEBTOR PROFILE:")["debtor_id"]
         asked[debtor_id] += 1
         if debtor_id == "DEB-003":
-            return '{"strategy": "NOT_A_STRATEGY"}'
-        return _deterministic_mock_llm(prompt, **kwargs)
+            return llm.Completion('{"strategy": "NOT_A_STRATEGY"}', live=True)
+        return llm.Completion(_deterministic_mock_llm(prompt, **kwargs), live=True)
 
     monkeypatch.setattr(llm, "complete", complete)
     run = ra.run_arm("live", 42)

@@ -15,7 +15,27 @@ import os
 
 import pytest
 
+# Without a cookie-signing secret `app.server` switches visitor live mode off. Set before
+# any test module imports it; a test-only value, never a deployment's.
+os.environ.setdefault("VISITOR_COOKIE_SECRET", "test-only-visitor-cookie-secret-not-for-deploys")
+
 
 @pytest.fixture(autouse=True, scope="session")
 def _force_file_backend() -> None:
     os.environ.pop("DATABASE_URL", None)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_model_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may reach Gemini, even on a machine whose .env holds a real GOOGLE_API_KEY.
+
+    Tests that exercise the model path install a fake client over this one. Raised as a
+    RuntimeError, the same failure a missing key produces, so the strategist's fallback
+    path behaves exactly as it does without a key.
+    """
+    from app import llm
+
+    def _refuse() -> None:
+        raise RuntimeError("the test suite must not reach a real model; install a fake client")
+
+    monkeypatch.setattr(llm, "_get_client", _refuse)

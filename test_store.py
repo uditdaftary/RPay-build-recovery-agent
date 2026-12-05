@@ -37,7 +37,8 @@ class TestDurableState(unittest.TestCase):
         pool = store._connect()
         with pool.connection() as conn:
             conn.execute(
-                "TRUNCATE audit_events, invoice_runtime, operator_state, review_queue"
+                "TRUNCATE audit_events, invoice_runtime, operator_state, review_queue, "
+                "llm_spend_daily, llm_spend_visitor, llm_spend_reservation"
             )
 
     def test_audit_events_survive_a_process_restart(self) -> None:
@@ -100,6 +101,63 @@ class TestDurableState(unittest.TestCase):
         self.assertEqual(inside, ["DEB-SANDBOX"], "isolated run read or wrote shared state")
         after = [e["debtor_id"] for e in audit.read_all()]
         self.assertEqual(after, ["DEB-REAL"], "sandbox row leaked into the durable log")
+
+
+    def test_concurrent_live_spend_reservations_never_overspend(self) -> None:
+        """Conditional UPDATEs hold under READ COMMITTED where BUG-049's NOT EXISTS did not."""
+        import threading
+
+        cap, each, workers = 50_000, 10_000, 12
+        barrier = threading.Barrier(workers)
+        granted: list[str] = []
+        lock = threading.Lock()
+
+        def reserve() -> None:
+            barrier.wait()
+            reservation, _ = store.reserve_live_spend("visitor-pg", "2026-12-05", each, cap, 10 * cap)
+            if reservation:
+                with lock:
+                    granted.append(reservation)
+
+        threads = [threading.Thread(target=reserve) for _ in range(workers)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        self.assertEqual(len(granted), cap // each)
+        self.assertEqual(store.live_spend("visitor-pg", "2026-12-05"), (cap, cap))
+
+    def test_live_spend_daily_cap_refusal_rolls_back_and_settles_once(self) -> None:
+        reservation, refusal = store.reserve_live_spend("visitor-a", "2026-12-05", 8_000, 100_000, 10_000)
+        self.assertIsNotNone(reservation)
+        self.assertIsNone(refusal)
+        # Daily cap refuses the second visitor; nothing of it may stick to their row.
+        none, refusal = store.reserve_live_spend("visitor-b", "2026-12-05", 8_000, 100_000, 10_000)
+        self.assertIsNone(none)
+        self.assertEqual(refusal, store.DAILY_BUDGET_EXHAUSTED)
+        self.assertEqual(store.live_spend("visitor-b", "2026-12-05"), (0, 8_000))
+
+        self.assertTrue(store.settle_live_spend(reservation, 3_000))
+        self.assertFalse(store.settle_live_spend(reservation, 3_000))
+        self.assertEqual(store.live_spend("visitor-a", "2026-12-05"), (3_000, 3_000))
+
+    def test_visitor_reads_are_bounded_in_sql(self) -> None:
+        for n in range(30):
+            store.enqueue_review(f"DEB-{n:03d}", {"debtor_id": f"DEB-{n:03d}", "seq": 0})
+        store.enqueue_review("DEB-000", {"debtor_id": "DEB-000", "seq": 1})
+        self.assertEqual(store.count_review_queue(), 31)
+        self.assertEqual(len(store.list_review_queue(25)), 25)
+        self.assertEqual(len(store.list_review_queue()), 31)
+        window = store.review_queue_window(25)
+        self.assertEqual(len(window), 25)
+        # One row per debtor, each debtor's oldest, in queue order.
+        self.assertEqual([item["debtor_id"] for item in window], [f"DEB-{n:03d}" for n in range(25)])
+        self.assertTrue(all(item["seq"] == 0 for item in window))
+
+        for i in range(10):
+            audit.record("test.bounded", seq=i)
+        self.assertEqual([e["seq"] for e in store.read_latest_events(3)], [7, 8, 9])
 
 
 if __name__ == "__main__":
