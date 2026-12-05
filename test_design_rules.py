@@ -6,6 +6,7 @@ and a banned style (a pill radius, a gradient, a glass blur) pasted back in. Bot
 without error, so these read the sources.
 """
 
+import colorsys
 import re
 import unittest
 from pathlib import Path
@@ -60,6 +61,23 @@ class TestDesignRules(unittest.TestCase):
         # components.css: the Escalate plate, the lock button, the locked plate.
         # operator.html: the engaged kill switch.
         self.assertEqual(users, {"components.css", "operator.html"})
+
+    def test_no_green_in_the_palette(self):
+        """Green is not one of the seven hues. The panel itself is a green-tinted neutral
+        (low saturation); a success state must not reintroduce a saturated green."""
+        for path in STYLES + TEMPLATES:
+            for hex_value in re.findall(r"#[0-9a-fA-F]{6}", read(path)):
+                red, green, blue = (int(hex_value[i : i + 2], 16) / 255 for i in (1, 3, 5))
+                hue, lightness, saturation = colorsys.rgb_to_hls(red, green, blue)
+                is_green = 0.2 < hue < 0.46 and saturation > 0.25 and 0.1 < lightness < 0.9
+                self.assertFalse(is_green, f"{path.name} has a green {hex_value}")
+
+    def test_scripts_do_not_uppercase_plate_text(self):
+        """Plates are sentence case. Language codes are the one exception, as ISO codes."""
+        for path in TEMPLATES + SCRIPTS:
+            for line in read(path).splitlines():
+                if "toUpperCase" in line:
+                    self.assertIn("language", line, f"{path.name} uppercases text: {line.strip()}")
 
 
 if __name__ == "__main__":
