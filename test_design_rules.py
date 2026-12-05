@@ -79,6 +79,14 @@ class TestDesignRules(unittest.TestCase):
                 if "toUpperCase" in line:
                     self.assertIn("language", line, f"{path.name} uppercases text: {line.strip()}")
 
+    def test_a_page_script_can_call_motion_before_motion_js_loads(self):
+        """Pages call PayUpMotion from toasts and row removal. motion.js is deferred and may
+        fail to load, so a no-motion stand-in has to be installed first."""
+        partial = read(APP / "templates" / "_anime.html")
+        self.assertIn("window.PayUpMotion =", partial.split("/static/js/motion.js")[0])
+        for page in ("operator.html", "results.html"):
+            self.assertIn('{% include "_anime.html" %}', read(APP / "templates" / page))
+
 
 if __name__ == "__main__":
     unittest.main()
