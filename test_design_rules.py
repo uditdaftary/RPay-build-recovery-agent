@@ -66,7 +66,7 @@ class TestDesignRules(unittest.TestCase):
         """Green is not one of the seven hues. The panel itself is a green-tinted neutral
         (low saturation); a success state must not reintroduce a saturated green."""
         for path in STYLES + TEMPLATES:
-            for hex_value in re.findall(r"#[0-9a-fA-F]{6}", read(path)):
+            for hex_value in re.findall(r"#[0-9a-fA-F]{6}\b", read(path)):
                 red, green, blue = (int(hex_value[i : i + 2], 16) / 255 for i in (1, 3, 5))
                 hue, lightness, saturation = colorsys.rgb_to_hls(red, green, blue)
                 is_green = 0.2 < hue < 0.46 and saturation > 0.25 and 0.1 < lightness < 0.9
@@ -89,8 +89,8 @@ class TestDesignRules(unittest.TestCase):
 
     def test_heading_levels_never_skip_a_level_going_down(self):
         for path in TEMPLATES:
-            levels = [int(level) for level in re.findall(r"<h([1-6])", read(path))]
-            for previous, level in zip([0] + levels, levels):
+            levels = [int(level) for level in re.findall(r"<h([1-6])\b", read(path))]
+            for previous, level in zip([0] + levels, levels, strict=False):
                 self.assertLessEqual(level - previous, 1, f"{path.name} jumps from h{previous} to h{level}")
 
 
