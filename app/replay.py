@@ -21,6 +21,7 @@ from typing import Any
 from app.baseline import BaselineDecision
 from app.config import PROJECT_ROOT
 from app.envelope import Strategy
+from app.llm import OFFLINE_EVALUATOR
 from app.strategist import StrategistDecision
 from run_experiment import ExperimentResult, PortfolioMetrics
 
@@ -67,7 +68,7 @@ def load(seed: int, as_of: str | None = None) -> ExperimentResult | None:
         as_of=payload["as_of"],
         is_live_llm=payload["is_live_llm"],
         portfolio=PortfolioMetrics(**payload["portfolio"]),
-        agent_decisions=[StrategistDecision.model_validate(d) for d in payload["agent_decisions"]],
+        agent_decisions=[_labelled(d, payload["is_live_llm"]) for d in payload["agent_decisions"]],
         baseline_decisions=[
             BaselineDecision(**{**d, "strategy": Strategy(d["strategy"])})
             for d in payload["baseline_decisions"]
@@ -75,6 +76,18 @@ def load(seed: int, as_of: str | None = None) -> ExperimentResult | None:
         comparative_metrics=payload["comparative_metrics"],
         adjudication_matrix=payload["adjudication_matrix"],
     )
+
+
+def _labelled(row: dict[str, Any], run_was_live: bool) -> StrategistDecision:
+    """Rebuild a captured decision with its live/offline label.
+
+    Captures written since decisions carried a label keep their own. Older captures only
+    say whether the run was live, so every row inherits that; a policy-rule decision inside
+    such a capture (an opted-out debtor) is labelled with its run rather than as offline.
+    """
+    live = bool(row.get("live", run_was_live))
+    reason = row.get("offline_reason") or (None if live else OFFLINE_EVALUATOR)
+    return StrategistDecision.model_validate(row).label(live=live, offline_reason=reason)
 
 
 def write_decisions_to_audit(seed: int) -> int:

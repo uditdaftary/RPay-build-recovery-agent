@@ -812,7 +812,12 @@ def format_json_output(result: ExperimentResult) -> str:
         "portfolio": asdict(result.portfolio),
         "comparative_metrics": result.comparative_metrics,
         "adjudication_matrix": result.adjudication_matrix,
-        "agent_decisions": [d.model_dump() for d in result.agent_decisions],
+        # The live/offline label is not a model field (the model must not write it), so it
+        # is added beside the dump; app/replay.py reads it back.
+        "agent_decisions": [
+            {**d.model_dump(), "live": d.live, "offline_reason": d.offline_reason}
+            for d in result.agent_decisions
+        ],
         "baseline_decisions": [asdict(d) for d in result.baseline_decisions],
     }
     return json.dumps(payload, indent=2, default=str)

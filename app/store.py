@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import threading
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,24 @@ CREATE TABLE IF NOT EXISTS review_queue (
     queued_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS review_queue_debtor_idx ON review_queue (debtor_id, id);
+
+CREATE TABLE IF NOT EXISTS llm_spend_daily (
+    day             date PRIMARY KEY,
+    spent_micro_usd bigint NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS llm_spend_visitor (
+    visitor_id      text PRIMARY KEY,
+    spent_micro_usd bigint NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS llm_spend_reservation (
+    id                 text PRIMARY KEY,
+    visitor_id         text NOT NULL,
+    day                date NOT NULL,
+    reserved_micro_usd bigint NOT NULL,
+    created_at         timestamptz NOT NULL DEFAULT now()
+);
 """
 
 _pool_lock = threading.Lock()
@@ -154,6 +173,16 @@ def read_recent_events(event: str, limit: int) -> list[dict[str, Any]]:
         rows = conn.execute(
             "SELECT payload FROM audit_events WHERE event = %s ORDER BY id DESC LIMIT %s",
             (event, limit),
+        ).fetchall()
+    return [row[0] for row in reversed(rows)]
+
+
+def read_latest_events(limit: int) -> list[dict[str, Any]]:
+    """The newest `limit` audit rows of any event, oldest first, bounded in SQL."""
+    pool = _connect()
+    with pool.connection() as conn:
+        rows = conn.execute(
+            "SELECT payload FROM audit_events ORDER BY id DESC LIMIT %s", (limit,)
         ).fetchall()
     return [row[0] for row in reversed(rows)]
 
@@ -255,10 +284,40 @@ def enqueue_review(debtor_id: str, item: dict[str, Any]) -> None:
         )
 
 
-def list_review_queue() -> list[dict[str, Any]]:
+def list_review_queue(limit: int | None = None) -> list[dict[str, Any]]:
+    """Queued items, oldest first; the oldest `limit` of them when one is given."""
     pool = _connect()
     with pool.connection() as conn:
-        rows = conn.execute("SELECT item FROM review_queue ORDER BY id").fetchall()
+        # LIMIT NULL is no limit in Postgres, so one statement serves both.
+        rows = conn.execute(
+            "SELECT item FROM review_queue ORDER BY id LIMIT %s", (limit,)
+        ).fetchall()
+    return [row[0] for row in rows]
+
+
+def count_review_queue() -> int:
+    pool = _connect()
+    with pool.connection() as conn:
+        row = conn.execute("SELECT count(*) FROM review_queue").fetchone()
+    return int(row[0]) if row else 0
+
+
+def review_queue_window(limit: int) -> list[dict[str, Any]]:
+    """Each debtor's oldest queued item, oldest first, at most `limit` of them.
+
+    What the console renders: approve and reject act on a debtor's oldest item, so one row
+    per debtor is exactly what the buttons need, and the bound sits in SQL rather than
+    after a full read of a queue that grows by a drafted message per run.
+    """
+    pool = _connect()
+    with pool.connection() as conn:
+        rows = conn.execute(
+            "SELECT item FROM ("
+            "  SELECT DISTINCT ON (debtor_id) id, item FROM review_queue "
+            "  ORDER BY debtor_id, id"
+            ") oldest ORDER BY id LIMIT %s",
+            (limit,),
+        ).fetchall()
     return [row[0] for row in rows]
 
 
@@ -293,3 +352,170 @@ def requeue_review_item(debtor_id: str, item: dict[str, Any]) -> None:
             "VALUES ((SELECT COALESCE(MIN(id), 0) - 1 FROM review_queue), %s, %s)",
             (debtor_id, json.dumps(item, default=str)),
         )
+
+
+# ------------------------------------------------------------------- live-model spend
+#
+# Visitor model spend is the one piece of state here with an in-memory twin in this module
+# rather than in its caller: the reservation has to be atomic in both modes, and keeping the
+# two implementations side by side is how they stay the same rule.
+#
+# A reservation is the worst case of one model call, taken against both the visitor's cap
+# and the day's cap before the call is made, and settled to the real cost afterwards. A
+# process that dies between the two leaves the worst case charged, which over-counts: the
+# safe direction for a cap.
+
+VISITOR_BUDGET_EXHAUSTED = "visitor_budget_exhausted"
+DAILY_BUDGET_EXHAUSTED = "daily_budget_exhausted"
+
+_spend_lock = threading.Lock()
+_visitor_spend: dict[str, int] = {}
+_daily_spend: dict[str, int] = {}
+_reservations: dict[str, tuple[str, str, int]] = {}
+
+
+class _Refused(Exception):
+    """Raised inside a reservation transaction to roll it back."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def reserve_live_spend(
+    visitor_id: str,
+    day: str,
+    amount_micro_usd: int,
+    visitor_cap_micro_usd: int,
+    daily_cap_micro_usd: int,
+) -> tuple[str | None, str | None]:
+    """Reserve `amount` against both caps at once. Returns (reservation_id, refusal_reason).
+
+    Exactly one of the two is None. `day` is an ISO date (UTC, chosen by the caller).
+
+    Postgres: each cap is a single `UPDATE ... WHERE spent + amount <= cap RETURNING`. Under
+    READ COMMITTED that is atomic, because the UPDATE locks the row and re-evaluates the
+    WHERE against the latest committed version once the lock is granted, so two concurrent
+    reservations cannot both pass on a stale total. BUG-049's `INSERT ... WHERE NOT EXISTS`
+    races precisely because there is no row yet for either transaction to lock; the
+    `ON CONFLICT DO NOTHING` inserts below make sure the row exists before it is updated.
+    Both caps are taken in one transaction, always daily first then visitor, so a refusal
+    on the second rolls back the first and two transactions cannot deadlock on lock order.
+    """
+    if amount_micro_usd < 0:
+        raise ValueError("a reservation cannot be negative")
+    reservation_id = uuid.uuid4().hex
+
+    if not is_enabled():
+        with _spend_lock:
+            daily = _daily_spend.get(day, 0)
+            visitor = _visitor_spend.get(visitor_id, 0)
+            if daily + amount_micro_usd > daily_cap_micro_usd:
+                return None, DAILY_BUDGET_EXHAUSTED
+            if visitor + amount_micro_usd > visitor_cap_micro_usd:
+                return None, VISITOR_BUDGET_EXHAUSTED
+            _daily_spend[day] = daily + amount_micro_usd
+            _visitor_spend[visitor_id] = visitor + amount_micro_usd
+            _reservations[reservation_id] = (visitor_id, day, amount_micro_usd)
+        return reservation_id, None
+
+    pool = _connect()
+    try:
+        with pool.connection() as conn, conn.transaction():
+            conn.execute(
+                "INSERT INTO llm_spend_daily (day) VALUES (%s::date) ON CONFLICT DO NOTHING", (day,)
+            )
+            conn.execute(
+                "INSERT INTO llm_spend_visitor (visitor_id) VALUES (%s) ON CONFLICT DO NOTHING",
+                (visitor_id,),
+            )
+            if conn.execute(
+                "UPDATE llm_spend_daily SET spent_micro_usd = spent_micro_usd + %s "
+                "WHERE day = %s::date AND spent_micro_usd + %s <= %s RETURNING spent_micro_usd",
+                (amount_micro_usd, day, amount_micro_usd, daily_cap_micro_usd),
+            ).fetchone() is None:
+                raise _Refused(DAILY_BUDGET_EXHAUSTED)
+            if conn.execute(
+                "UPDATE llm_spend_visitor SET spent_micro_usd = spent_micro_usd + %s "
+                "WHERE visitor_id = %s AND spent_micro_usd + %s <= %s RETURNING spent_micro_usd",
+                (amount_micro_usd, visitor_id, amount_micro_usd, visitor_cap_micro_usd),
+            ).fetchone() is None:
+                raise _Refused(VISITOR_BUDGET_EXHAUSTED)
+            conn.execute(
+                "INSERT INTO llm_spend_reservation (id, visitor_id, day, reserved_micro_usd) "
+                "VALUES (%s, %s, %s::date, %s)",
+                (reservation_id, visitor_id, day, amount_micro_usd),
+            )
+    except _Refused as refused:
+        return None, refused.reason
+    return reservation_id, None
+
+
+def settle_live_spend(reservation_id: str, actual_micro_usd: int) -> bool:
+    """Replace a reservation's worst case with what the call actually cost.
+
+    Idempotent: the reservation is consumed by the first settlement, so a second one for
+    the same id changes nothing and returns False. An actual cost above the reservation is
+    charged as is - the money was spent whether or not the estimate covered it.
+    """
+    if actual_micro_usd < 0:
+        raise ValueError("a settlement cannot be negative")
+
+    if not is_enabled():
+        with _spend_lock:
+            held = _reservations.pop(reservation_id, None)
+            if held is None:
+                return False
+            visitor_id, day, reserved = held
+            delta = actual_micro_usd - reserved
+            _daily_spend[day] = _daily_spend.get(day, 0) + delta
+            _visitor_spend[visitor_id] = _visitor_spend.get(visitor_id, 0) + delta
+        return True
+
+    pool = _connect()
+    with pool.connection() as conn, conn.transaction():
+        row = conn.execute(
+            "DELETE FROM llm_spend_reservation WHERE id = %s "
+            "RETURNING visitor_id, day, reserved_micro_usd",
+            (reservation_id,),
+        ).fetchone()
+        if row is None:
+            return False
+        visitor_id, day, reserved = row
+        delta = actual_micro_usd - reserved
+        # Same lock order as reserve_live_spend: daily, then visitor.
+        conn.execute(
+            "UPDATE llm_spend_daily SET spent_micro_usd = spent_micro_usd + %s WHERE day = %s",
+            (delta, day),
+        )
+        conn.execute(
+            "UPDATE llm_spend_visitor SET spent_micro_usd = spent_micro_usd + %s "
+            "WHERE visitor_id = %s",
+            (delta, visitor_id),
+        )
+    return True
+
+
+def live_spend(visitor_id: str, day: str) -> tuple[int, int]:
+    """(visitor's lifetime spend, the day's spend across everyone), in micro-USD."""
+    if not is_enabled():
+        with _spend_lock:
+            return _visitor_spend.get(visitor_id, 0), _daily_spend.get(day, 0)
+
+    pool = _connect()
+    with pool.connection() as conn:
+        visitor = conn.execute(
+            "SELECT spent_micro_usd FROM llm_spend_visitor WHERE visitor_id = %s", (visitor_id,)
+        ).fetchone()
+        daily = conn.execute(
+            "SELECT spent_micro_usd FROM llm_spend_daily WHERE day = %s::date", (day,)
+        ).fetchone()
+    return (visitor[0] if visitor else 0), (daily[0] if daily else 0)
+
+
+def reset_live_spend_for_tests() -> None:
+    """Clear the in-memory spend ledger."""
+    with _spend_lock:
+        _visitor_spend.clear()
+        _daily_spend.clear()
+        _reservations.clear()

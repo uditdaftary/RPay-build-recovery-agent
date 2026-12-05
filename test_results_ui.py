@@ -99,10 +99,18 @@ class TestResultsUIAndAPI(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
 
     def test_results_page_forwards_operator_key(self):
-        response = self.client.get("/results?key=secret-op-123")
+        with patch.dict(os.environ, {"OPERATOR_API_KEY": "secret-op-123"}):
+            response = self.client.get("/results?key=secret-op-123")
         self.assertEqual(response.status_code, 200)
         self.assertIn('href="/operator?key=secret-op-123"', response.text)
         self.assertIn('rel="noopener noreferrer"', response.text)
+
+    def test_results_page_does_not_echo_an_unverified_key(self):
+        """A supplied key that does not match is attacker-controlled text, not a credential."""
+        with patch.dict(os.environ, {"OPERATOR_API_KEY": "secret-op-123"}):
+            response = self.client.get("/results?key=not-the-key")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("not-the-key", response.text)
 
     def test_results_api_does_not_pollute_production_audit_log(self):
         from app import audit
@@ -114,18 +122,27 @@ class TestResultsUIAndAPI(unittest.TestCase):
         self.assertEqual(initial_events_count, final_events_count)
 
     def test_mandate_webhook_invalid_failure_code_returns_422(self):
-        response = self.client.post(
-            "/api/mandate/simulate-webhook",
-            json={"mandate_id": "man_101", "failure_code": "NOT_A_CODE"},
-        )
+        with patch.dict(os.environ, {"OPERATOR_API_KEY": "test-operator-key"}):
+            response = self.client.post(
+                "/api/mandate/simulate-webhook",
+                json={"mandate_id": "man_101", "failure_code": "NOT_A_CODE"},
+                headers={"X-Operator-Key": "test-operator-key"},
+            )
         self.assertEqual(response.status_code, 422)
 
-    def test_live_llm_requires_operator_auth(self):
-        # Unauthenticated request for live_llm must return 401
-        res_api = self.client.get("/api/results?live_llm=true")
-        self.assertEqual(res_api.status_code, 401)
-        res_page = self.client.get("/results?live_llm=true")
-        self.assertEqual(res_page.status_code, 401)
+    def test_live_llm_is_open_to_visitors_but_other_parameters_are_not(self):
+        # live_llm is budgeted per visitor, so it no longer needs a key. With no model key
+        # configured every decision is the stand-in, labelled offline.
+        with patch.dict(os.environ, {"OPERATOR_API_KEY": "test-operator-key"}):
+            res_api = self.client.get("/api/results?live_llm=true")
+            self.assertEqual(res_api.status_code, 200)
+            self.assertFalse(res_api.json()["is_live_llm"])
+            page = self.client.get("/results?live_llm=true")
+            self.assertEqual(page.status_code, 200)
+            # Every decision was the stand-in, so the page must not wear the live badge.
+            self.assertNotIn("Live LLM (Gemini)", page.text)
+            # A non-default seed is still a full experiment on demand, so it still needs a key.
+            self.assertEqual(self.client.get("/api/results?live_llm=true&seed=7").status_code, 401)
 
 
 if __name__ == "__main__":

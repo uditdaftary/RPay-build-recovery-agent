@@ -190,6 +190,31 @@ def read_recent(event: str, limit: int) -> list[dict[str, Any]]:
     return rows
 
 
+def read_latest(limit: int) -> list[dict[str, Any]]:
+    """The newest `limit` rows of any event, oldest first.
+
+    For a bounded export. Soft about a corrupt row for the same reason as `read_recent`: it
+    feeds a download, not a decision. The file fallback scans line by line but keeps and
+    parses only the tail.
+    """
+    if _use_database():
+        from app import store
+
+        return store.read_latest_events(limit)
+    event_log = get_event_log()
+    if not event_log.exists():
+        return []
+    with event_log.open(encoding="utf-8") as handle:
+        tail = deque((line for line in handle if line.strip()), maxlen=limit)
+    rows: list[dict[str, Any]] = []
+    for line in tail:
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError as exc:
+            logger.warning("skipping an unparseable audit row in %s: %s", event_log, exc)
+    return rows
+
+
 def read_all() -> list[dict[str, Any]]:
     """Read the log back, for the metrics page and for export.
 
