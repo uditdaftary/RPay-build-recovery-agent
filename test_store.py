@@ -142,6 +142,23 @@ class TestDurableState(unittest.TestCase):
         self.assertFalse(store.settle_live_spend(reservation, 3_000))
         self.assertEqual(store.live_spend("visitor-a", "2026-12-05"), (3_000, 3_000))
 
+    def test_visitor_reads_are_bounded_in_sql(self) -> None:
+        for n in range(30):
+            store.enqueue_review(f"DEB-{n:03d}", {"debtor_id": f"DEB-{n:03d}", "seq": 0})
+        store.enqueue_review("DEB-000", {"debtor_id": "DEB-000", "seq": 1})
+        self.assertEqual(store.count_review_queue(), 31)
+        self.assertEqual(len(store.list_review_queue(25)), 25)
+        self.assertEqual(len(store.list_review_queue()), 31)
+        window = store.review_queue_window(25)
+        self.assertEqual(len(window), 25)
+        # One row per debtor, each debtor's oldest, in queue order.
+        self.assertEqual([item["debtor_id"] for item in window], [f"DEB-{n:03d}" for n in range(25)])
+        self.assertTrue(all(item["seq"] == 0 for item in window))
+
+        for i in range(10):
+            audit.record("test.bounded", seq=i)
+        self.assertEqual([e["seq"] for e in store.read_latest_events(3)], [7, 8, 9])
+
 
 if __name__ == "__main__":
     unittest.main()

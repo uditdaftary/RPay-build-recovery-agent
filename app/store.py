@@ -177,6 +177,16 @@ def read_recent_events(event: str, limit: int) -> list[dict[str, Any]]:
     return [row[0] for row in reversed(rows)]
 
 
+def read_latest_events(limit: int) -> list[dict[str, Any]]:
+    """The newest `limit` audit rows of any event, oldest first, bounded in SQL."""
+    pool = _connect()
+    with pool.connection() as conn:
+        rows = conn.execute(
+            "SELECT payload FROM audit_events ORDER BY id DESC LIMIT %s", (limit,)
+        ).fetchall()
+    return [row[0] for row in reversed(rows)]
+
+
 def read_events() -> list[dict[str, Any]]:
     """Every audit row in insertion order.
 
@@ -274,10 +284,40 @@ def enqueue_review(debtor_id: str, item: dict[str, Any]) -> None:
         )
 
 
-def list_review_queue() -> list[dict[str, Any]]:
+def list_review_queue(limit: int | None = None) -> list[dict[str, Any]]:
+    """Queued items, oldest first; the oldest `limit` of them when one is given."""
     pool = _connect()
     with pool.connection() as conn:
-        rows = conn.execute("SELECT item FROM review_queue ORDER BY id").fetchall()
+        # LIMIT NULL is no limit in Postgres, so one statement serves both.
+        rows = conn.execute(
+            "SELECT item FROM review_queue ORDER BY id LIMIT %s", (limit,)
+        ).fetchall()
+    return [row[0] for row in rows]
+
+
+def count_review_queue() -> int:
+    pool = _connect()
+    with pool.connection() as conn:
+        row = conn.execute("SELECT count(*) FROM review_queue").fetchone()
+    return int(row[0]) if row else 0
+
+
+def review_queue_window(limit: int) -> list[dict[str, Any]]:
+    """Each debtor's oldest queued item, oldest first, at most `limit` of them.
+
+    What the console renders: approve and reject act on a debtor's oldest item, so one row
+    per debtor is exactly what the buttons need, and the bound sits in SQL rather than
+    after a full read of a queue that grows by a drafted message per run.
+    """
+    pool = _connect()
+    with pool.connection() as conn:
+        rows = conn.execute(
+            "SELECT item FROM ("
+            "  SELECT DISTINCT ON (debtor_id) id, item FROM review_queue "
+            "  ORDER BY debtor_id, id"
+            ") oldest ORDER BY id LIMIT %s",
+            (limit,),
+        ).fetchall()
     return [row[0] for row in rows]
 
 

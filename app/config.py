@@ -106,6 +106,11 @@ LIVE_LLM_DAILY_BUDGET_MICRO_USD = _usd_micro("LIVE_LLM_DAILY_BUDGET_USD", "1.00"
 LIVE_LLM_MAX_OUTPUT_TOKENS = int(os.getenv("LIVE_LLM_MAX_OUTPUT_TOKENS", "8192"))
 
 
+# How many audit events a reader without the operator key may export: the newest ones.
+# The log only grows, and the key holder keeps the full export; an anonymous request must
+# not be able to make the server read and redact all of it.
+VISITOR_EXPORT_MAX_EVENTS = 500
+
 # Wall-clock budget for one live run, in seconds. vercel.json gives the function
 # maxDuration 60; a visitor run is ~20 sequential calls at ~7 s each, so without this the
 # platform kills the request, the paid answers are thrown away and the visitor sees a 504.

@@ -165,9 +165,9 @@ def test_mutations_fail_closed_when_no_operator_key_is_configured(monkeypatch):
 # --------------------------------------------------------------------- redaction
 
 
-def _queue_item() -> None:
+def _queue_item(debtor_id: str = "DEB-201") -> None:
     draft = DraftedMessage(
-        debtor_id="DEB-201",
+        debtor_id=debtor_id,
         channel=Channel.EMAIL,
         language=Language.EN,
         tone=Tone.FORMAL,
@@ -180,7 +180,7 @@ def _queue_item() -> None:
         recipient_phone=DEBTOR_PHONE,
     )
     queue_for_review(
-        debtor_id="DEB-201",
+        debtor_id=debtor_id,
         debtor_name="Private Buyer Pvt Ltd",
         strategy="REQUEST_PAYMENT",
         ask_amount_paise=1_000_000,
@@ -257,6 +257,39 @@ def test_operator_flag_in_queue_json_and_export_header(monkeypatch):
     assert client.get("/api/operator/queue", headers=authed).json()["is_operator"] is True
     assert client.get("/api/operator/export", headers=authed).headers["x-operator-view"] == "true"
     assert client.get("/api/operator/export?format=xml").status_code == 400
+
+
+def test_the_visitor_export_is_bounded_to_the_newest_events():
+    limit = config.VISITOR_EXPORT_MAX_EVENTS
+    for i in range(limit + 100):
+        audit.record("test.bounded", seq=i)
+    client = TestClient(app)
+
+    visitor = client.get("/api/operator/export")
+    assert visitor.headers["x-export-event-limit"] == str(limit)
+    seqs = [e["seq"] for e in visitor.json() if e.get("event") == "test.bounded"]
+    assert seqs == list(range(100, limit + 100))  # the newest, oldest first
+
+    csv_rows = client.get("/api/operator/export?format=csv").text.strip().splitlines()
+    assert len(csv_rows) == limit + 1  # header + bounded rows
+
+    operator = client.get("/api/operator/export", headers={"X-Operator-Key": OPERATOR_KEY})
+    assert operator.headers["x-export-event-limit"] == "none"
+    assert len([e for e in operator.json() if e.get("event") == "test.bounded"]) == limit + 100
+
+
+def test_the_visitor_queue_is_bounded_and_counted():
+    for n in range(30):
+        _queue_item(debtor_id=f"DEB-{300 + n}")
+    client = TestClient(app)
+
+    visitor = client.get("/api/operator/queue").json()
+    assert (len(visitor["queue"]), visitor["queue_total"], visitor["queue_limit"]) == (25, 30, 25)
+    operator = client.get("/api/operator/queue", headers={"X-Operator-Key": OPERATOR_KEY}).json()
+    assert (len(operator["queue"]), operator["queue_total"], operator["queue_limit"]) == (30, 30, None)
+
+    page = client.get("/operator").text
+    assert "DEB-324" in page and "DEB-325" not in page  # one row per debtor, first 25
 
 
 # ---------------------------------------------------------------- visitor cookie

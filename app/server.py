@@ -58,6 +58,8 @@ from app.operator import (
     get_review_queue,
     is_kill_switch_active,
     reject_review_item,
+    review_queue_count,
+    review_queue_window,
     set_kill_switch,
 )
 from app.strategist import POLICY_RULE
@@ -312,22 +314,6 @@ OPERATOR_QUEUE_PAGE_SIZE = 25
 
 # How many `decision.made` rows the console's decision log renders.
 OPERATOR_DECISION_LOG_SIZE = 25
-
-
-def _console_queue_window(queue: list[dict]) -> list[dict]:
-    """The queue rows the console renders: the oldest pending action per debtor.
-
-    A flat `queue[:N]` assumed the queue was one FIFO. Without a database it is not -
-    `get_review_queue` flattens a dict keyed by debtor, so the first N rows were the
-    first few debtors' entire backlogs and every debtor after them lost their Approve
-    and Reject buttons. One row per debtor is also exactly what the actions need, since
-    `approve_review_item` and `reject_review_item` take a debtor id and act on that
-    debtor's oldest item - the row rendered here.
-    """
-    oldest_per_debtor: dict[str, dict] = {}
-    for item in queue:
-        oldest_per_debtor.setdefault(item.get("debtor_id"), item)
-    return list(oldest_per_debtor.values())[:OPERATOR_QUEUE_PAGE_SIZE]
 
 
 # The debtor-facing bounds. Kept together and above the page that publishes them into the
@@ -1020,8 +1006,10 @@ def operator_dashboard(request: Request) -> HTMLResponse:
     """
     operator_key = verified_operator_key(request)
     is_operator = operator_key is not None
-    queue = get_review_queue()
-    window = _console_queue_window(queue)
+    # Bounded at the source for everyone, key or not: a window of one row per debtor and a
+    # separate count, never a full read of a queue whose rows each carry a drafted message.
+    window = review_queue_window(OPERATOR_QUEUE_PAGE_SIZE)
+    queue_total = review_queue_count()
     # The decision log the console renders is the audit log itself, newest first. Read
     # bounded rather than filtered after the fact: the log grows by a row per decision per
     # run and the page shows 25 of them.
@@ -1035,7 +1023,7 @@ def operator_dashboard(request: Request) -> HTMLResponse:
         {
             "kill_switch_active": is_kill_switch_active(),
             "queue": window,
-            "queue_total": len(queue),
+            "queue_total": queue_total,
             # Only a key that verified. Echoing whatever was supplied would write an attacker's
             # string into the page's links and script.
             "operator_key": operator_key,
@@ -1057,11 +1045,25 @@ def toggle_kill_switch(
 
 @app.get("/api/operator/queue")
 def list_review_queue(request: Request) -> JSONResponse:
-    """Return all pending review-first actions; contact details redacted without a key."""
+    """Pending review-first actions.
+
+    The key holder gets every item. Anyone else gets the oldest OPERATOR_QUEUE_PAGE_SIZE,
+    read bounded in SQL and redacted, with the true total alongside.
+    """
     is_operator = verified_operator_key(request) is not None
-    queue = get_review_queue()
+    if is_operator:
+        queue = get_review_queue()
+        limit = None
+    else:
+        limit = OPERATOR_QUEUE_PAGE_SIZE
+        queue = contacts.redact_contacts(get_review_queue(limit))
     return JSONResponse(
-        {"queue": queue if is_operator else contacts.redact_contacts(queue), "is_operator": is_operator}
+        {
+            "queue": queue,
+            "queue_total": review_queue_count(),
+            "queue_limit": limit,
+            "is_operator": is_operator,
+        }
     )
 
 
@@ -1094,19 +1096,23 @@ def reject_action(
 def export_audit_log(request: Request, format: str = "json") -> Response:
     """Export the audit trail as JSON or CSV; contact details redacted without a key.
 
-    The body stays a bare list of events (JSON) or rows (CSV), so `is_operator` travels in
-    the `X-Operator-View` header rather than reshaping the file.
+    The key holder gets the whole log. Anyone else gets the newest
+    VISITOR_EXPORT_MAX_EVENTS events, read bounded at the source and redacted. The body stays
+    a bare list of events (JSON) or rows (CSV), so `is_operator` and the bound travel in the
+    `X-Operator-View` and `X-Export-Event-Limit` headers rather than reshaping the file.
     """
     format_type = format.lower()
     # Validated, not passed through: it is interpolated into Content-Disposition.
     if format_type not in ("json", "csv"):
         raise HTTPException(status_code=400, detail="format must be json or csv")
     is_operator = verified_operator_key(request) is not None
-    exported = export_audit_events(format_type=format_type, redact=not is_operator)
+    limit = None if is_operator else config.VISITOR_EXPORT_MAX_EVENTS
+    exported = export_audit_events(format_type=format_type, redact=not is_operator, limit=limit)
     media_type = "application/json" if format_type == "json" else "text/csv"
     headers = {
         "Content-Disposition": f'attachment; filename="audit_events.{format_type}"',
         "X-Operator-View": "true" if is_operator else "false",
+        "X-Export-Event-Limit": "none" if limit is None else str(limit),
     }
     return Response(content=exported, media_type=media_type, headers=headers)
 
