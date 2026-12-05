@@ -458,6 +458,40 @@ def test_a_per_process_ledger_refuses_visitor_live_calls_unless_opted_in(monkeyp
         assert llm.complete("DEBTOR PROFILE:\n{}\n").live is True
 
 
+def test_the_deadline_hands_the_rest_of_a_run_to_the_stand_in(monkeypatch, fake_model):
+    """A fake clock: every model call takes 10 s. 45 s deadline, 20 s per-attempt timeout,
+    so attempts may start at t=0, 10 and 20; the one due at t=30 could outlive the deadline."""
+    clock = {"now": 1_000.0}
+    monkeypatch.setattr(llm.time, "monotonic", lambda: clock["now"])
+    monkeypatch.setattr(config, "LIVE_LLM_RUN_DEADLINE_SECONDS", 45.0)
+    monkeypatch.setattr(config, "LLM_TIMEOUT_MS", 20_000)
+    _caps(monkeypatch, visitor=10_000_000, daily=10_000_000)
+    answer = fake_model.generate_content
+
+    def slow(**kwargs):
+        clock["now"] += 10
+        return answer(**kwargs)
+
+    monkeypatch.setattr(fake_model, "generate_content", slow)
+
+    with llm.visitor_budget("visitor-t", standin=_deterministic_mock_llm) as budget:
+        result = run_experiment(seed=42, live_llm=True)
+
+    model_path = [d for d in result.agent_decisions if d.offline_reason != "policy_rule"]
+    assert [d.live for d in model_path[:3]] == [True, True, True]
+    assert {d.offline_reason for d in model_path[3:]} == {llm.DEADLINE}
+    assert len(fake_model.calls) == 3
+    # Nothing left reserved: the three calls settled to their actual cost.
+    assert store._reservations == {}
+    assert store.live_spend("visitor-t", llm.spend_day())[0] == budget.spent_micro_usd == 3 * _actual_cost()
+
+
+def test_the_run_deadline_sits_under_the_vercel_function_limit():
+    vercel = json.loads((Path(__file__).parent / "vercel.json").read_text(encoding="utf-8"))
+    max_duration = vercel["functions"]["api/index.py"]["maxDuration"]
+    assert max_duration - config.LIVE_LLM_RUN_DEADLINE_SECONDS >= 10
+
+
 # ------------------------------------------------------------ results labelling
 
 

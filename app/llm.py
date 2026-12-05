@@ -18,6 +18,7 @@ import contextvars
 import json
 import logging
 import math
+import time
 from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -57,6 +58,7 @@ OFFLINE_EVALUATOR = "deterministic_evaluator"
 LIVE_MODEL_NOT_CONFIGURED = "live_model_not_configured"
 BUDGET_LEDGER_UNAVAILABLE = "budget_ledger_unavailable"
 VISITOR_IDENTITY_UNAVAILABLE = "visitor_identity_unavailable"
+DEADLINE = "deadline"
 VISITOR_BUDGET_EXHAUSTED = store.VISITOR_BUDGET_EXHAUSTED
 DAILY_BUDGET_EXHAUSTED = store.DAILY_BUDGET_EXHAUSTED
 
@@ -86,6 +88,14 @@ class LiveBudget:
     offline_reason: str | None = None
     # False for an operator: every call is costed and logged, nothing is reserved or capped.
     metered: bool = True
+    # time.monotonic() after which no model attempt may start; set when the block opens.
+    deadline: float | None = None
+
+    def out_of_time(self) -> bool:
+        """Whether a new attempt could still be running when the deadline passes."""
+        if self.deadline is None:
+            return False
+        return time.monotonic() + config.LLM_TIMEOUT_MS / 1000 > self.deadline
     live_calls: int = 0
     spent_micro_usd: int = 0
 
@@ -111,12 +121,21 @@ def visitor_budget(
     """
     if visitor_id is None and offline_reason is None:
         raise ValueError("a live budget needs a visitor to charge, or an offline reason")
-    budget = LiveBudget(visitor_id=visitor_id, standin=standin, offline_reason=offline_reason)
+    budget = LiveBudget(
+        visitor_id=visitor_id,
+        standin=standin,
+        offline_reason=offline_reason,
+        deadline=_run_deadline(),
+    )
     token = _live_budget.set(budget)
     try:
         yield budget
     finally:
         _live_budget.reset(token)
+
+
+def _run_deadline() -> float:
+    return time.monotonic() + config.LIVE_LLM_RUN_DEADLINE_SECONDS
 
 
 @contextlib.contextmanager
@@ -127,7 +146,9 @@ def operator_metering(standin: Callable[..., str]) -> Generator[LiveBudget, None
     day's cap, so nothing here touches the spend ledger. Each call's cost is still logged,
     and the run's total on exit, so operator spend is visible rather than unaccounted.
     """
-    budget = LiveBudget(visitor_id=None, standin=standin, metered=False)
+    budget = LiveBudget(
+        visitor_id=None, standin=standin, metered=False, deadline=_run_deadline()
+    )
     token = _live_budget.set(budget)
     try:
         yield budget
@@ -364,6 +385,10 @@ def complete(
     failures: list[str] = []
 
     for index, model in enumerate(chain):
+        # Checked before reserving, so a run that stops on time holds no reservation: every
+        # one already taken has been settled by the attempt that took it.
+        if budget is not None and budget.out_of_time():
+            return _standin(budget, DEADLINE, prompt, **call_kwargs)
         reservation: tuple[str, int] | None = None
         if budget is not None and budget.metered:
             reserved = _cost_micro_usd(model, input_bound, config.LIVE_LLM_MAX_OUTPUT_TOKENS)

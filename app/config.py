@@ -106,6 +106,16 @@ LIVE_LLM_DAILY_BUDGET_MICRO_USD = _usd_micro("LIVE_LLM_DAILY_BUDGET_USD", "1.00"
 LIVE_LLM_MAX_OUTPUT_TOKENS = int(os.getenv("LIVE_LLM_MAX_OUTPUT_TOKENS", "8192"))
 
 
+# Wall-clock budget for one live run, in seconds. vercel.json gives the function
+# maxDuration 60; a visitor run is ~20 sequential calls at ~7 s each, so without this the
+# platform kills the request, the paid answers are thrown away and the visitor sees a 504.
+# No model attempt starts unless its own timeout (LLM_TIMEOUT_MS) would expire before this
+# deadline, so the run ends with headroom under maxDuration for the rest of the request.
+LIVE_LLM_RUN_DEADLINE_SECONDS = float(os.getenv("LIVE_LLM_RUN_DEADLINE_SECONDS", "45"))
+if LIVE_LLM_RUN_DEADLINE_SECONDS <= 0:
+    raise RuntimeError("LIVE_LLM_RUN_DEADLINE_SECONDS must be positive")
+
+
 def ephemeral_budget_allowed() -> bool:
     """Whether visitor live calls may be charged to an in-process spend ledger.
 
