@@ -678,12 +678,12 @@
               <!-- Left column: debtor profile and why the baseline erred -->
               <div>
                 <div>
-                  <h4 class="details-heading">Debtor context &amp; profile</h4>
+                  <h3 class="details-heading">Debtor context &amp; profile</h3>
                   <p>{{ item.debtor_profile | default(item.rationale) }}</p>
                 </div>
 
                 <div class="callout callout-fault">
-                  <h4 class="details-heading">Why baseline erred</h4>
+                  <h3 class="details-heading">Why baseline erred</h3>
                   <p>{{ item.why_baseline_erred | default("Applied rigid calendar-based escalation blind to account state nuances.") }}</p>
                 </div>
               </div>
@@ -691,14 +691,14 @@
               <!-- Right column: why the agent won and the copy trigger -->
               <div>
                 <div class="callout callout-settled">
-                  <h4 class="details-heading">Why agent won</h4>
+                  <h3 class="details-heading">Why agent won</h3>
                   <p>{{ item.why_agent_won | default(item.rationale) }}</p>
                 </div>
 
                 {% if item.drafted_copy_preview %}
                 <div class="callout">
                   <div class="draft-meta">
-                    <h4 class="details-heading" style="margin: 0;">Drafted outreach copy</h4>
+                    <h3 class="details-heading" style="margin: 0;">Drafted outreach copy</h3>
                     <span class="plate plate-quiet">{{ {'email': 'Email', 'whatsapp': 'WhatsApp', 'sms': 'SMS'}.get(item.drafted_copy_preview.channel, item.drafted_copy_preview.channel | capitalize) }} &bull; {{ item.drafted_copy_preview.language | upper }}</span>
                   </div>
                   <div class="draft-subject">

@@ -87,6 +87,12 @@ class TestDesignRules(unittest.TestCase):
         for page in ("operator.html", "results.html"):
             self.assertIn('{% include "_anime.html" %}', read(APP / "templates" / page))
 
+    def test_heading_levels_never_skip_a_level_going_down(self):
+        for path in TEMPLATES:
+            levels = [int(level) for level in re.findall(r"<h([1-6])", read(path))]
+            for previous, level in zip([0] + levels, levels):
+                self.assertLessEqual(level - previous, 1, f"{path.name} jumps from h{previous} to h{level}")
+
 
 if __name__ == "__main__":
     unittest.main()
