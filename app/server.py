@@ -903,34 +903,6 @@ def raise_dispute(body: DisputeRequest) -> JSONResponse:
 
 
 # ---------------------------------------------------------------------------
-# Mandate Simulation Webhook
-# ---------------------------------------------------------------------------
-
-
-class MandateWebhookSimulateRequest(BaseModel):
-    # Bounded: the route is public, it writes this string into the audit log, and that log
-    # is now readable by anyone through the operator export.
-    mandate_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
-    failure_code: MandateFailureCode
-    failure_date: date | None = None
-
-
-@app.post("/api/mandate/simulate-webhook")
-def simulate_mandate_webhook(body: MandateWebhookSimulateRequest) -> JSONResponse:
-    f_date = body.failure_date or business_today()
-    plan = plan_mandate_retries(body.mandate_id, body.failure_code, f_date)
-    return JSONResponse(
-        {
-            "ok": True,
-            "mandate_id": plan.mandate_id,
-            "failure_code": plan.failure_code.value,
-            "retry_dates": [d.isoformat() for d in plan.retry_dates],
-            "strategy_notes": plan.strategy_notes,
-        }
-    )
-
-
-# ---------------------------------------------------------------------------
 # Operator Console: Review-First Mode, Kill Switch & Audit Exporter
 # ---------------------------------------------------------------------------
 
@@ -972,6 +944,38 @@ def verify_operator_auth(request: Request) -> str:
     if key is None:
         raise HTTPException(status_code=401, detail="Unauthorized operator access")
     return key
+
+
+# ---------------------------------------------------------------------------
+# Mandate Simulation Webhook
+# ---------------------------------------------------------------------------
+
+
+class MandateWebhookSimulateRequest(BaseModel):
+    # Bounded: the route is public, it writes this string into the audit log, and that log
+    # is now readable by anyone through the operator export.
+    mandate_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
+    failure_code: MandateFailureCode
+    failure_date: date | None = None
+
+
+@app.post("/api/mandate/simulate-webhook")
+def simulate_mandate_webhook(
+    body: MandateWebhookSimulateRequest, _: str = Depends(verify_operator_auth)
+) -> JSONResponse:
+    """Operator-only. A simulator no page calls, which writes a durable audit row: left
+    public, it was an anonymous way to grow the log the export publishes."""
+    f_date = body.failure_date or business_today()
+    plan = plan_mandate_retries(body.mandate_id, body.failure_code, f_date)
+    return JSONResponse(
+        {
+            "ok": True,
+            "mandate_id": plan.mandate_id,
+            "failure_code": plan.failure_code.value,
+            "retry_dates": [d.isoformat() for d in plan.retry_dates],
+            "strategy_notes": plan.strategy_notes,
+        }
+    )
 
 
 class KillSwitchRequest(BaseModel):

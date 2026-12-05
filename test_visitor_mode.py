@@ -97,14 +97,18 @@ def _caps(monkeypatch: pytest.MonkeyPatch, *, visitor: int, daily: int) -> None:
 
 # Every POST route on the app, with the access it is meant to have. A new POST route fails
 # this test until someone decides which list it belongs in.
-OPERATOR_ONLY_POSTS = {"/api/operator/kill-switch", "/api/operator/approve", "/api/operator/reject"}
+OPERATOR_ONLY_POSTS = {
+    "/api/operator/kill-switch",
+    "/api/operator/approve",
+    "/api/operator/reject",
+    "/api/mandate/simulate-webhook",  # simulator; writes a durable audit row
+}
 PUBLIC_POSTS = {
     "/api/create-order",  # debtor checkout; Razorpay signs the result
     "/api/verify-payment",  # signature-verified callback
     "/api/razorpay/webhook",  # signature-verified webhook
     "/api/promise",  # debtor door
     "/api/dispute",  # debtor door
-    "/api/mandate/simulate-webhook",  # demo planner; writes one bounded audit row
 }
 
 
@@ -123,6 +127,7 @@ def test_every_post_route_has_a_recorded_access_decision():
         ("/api/operator/kill-switch", {"active": True}),
         ("/api/operator/approve", {"debtor_id": "DEB-201"}),
         ("/api/operator/reject", {"debtor_id": "DEB-201"}),
+        ("/api/mandate/simulate-webhook", {"mandate_id": "man_1", "failure_code": "INSUFFICIENT_FUNDS"}),
     ],
 )
 @pytest.mark.parametrize("key", [None, "wrong-key", "ключ-не-тот"])
@@ -136,10 +141,11 @@ def test_mutating_operator_routes_refuse_a_visitor(path: str, body: dict, key: s
     assert res.status_code == 401
     assert not is_kill_switch_active()
     assert len(_REVIEW_QUEUE.get("DEB-201", [])) == 1
+    assert audit.read_recent("mandate.retry_planned", 5) == []
 
 
-def test_the_public_mandate_simulator_rejects_unbounded_ids():
-    client = TestClient(app)
+def test_the_mandate_simulator_rejects_unbounded_ids():
+    client = TestClient(app, headers={"X-Operator-Key": OPERATOR_KEY})
     body = {"failure_code": "INSUFFICIENT_FUNDS"}
     assert client.post("/api/mandate/simulate-webhook", json={**body, "mandate_id": "m" * 65}).status_code == 422
     assert client.post("/api/mandate/simulate-webhook", json={**body, "mandate_id": "<script>"}).status_code == 422

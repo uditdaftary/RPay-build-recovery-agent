@@ -122,10 +122,12 @@ class TestResultsUIAndAPI(unittest.TestCase):
         self.assertEqual(initial_events_count, final_events_count)
 
     def test_mandate_webhook_invalid_failure_code_returns_422(self):
-        response = self.client.post(
-            "/api/mandate/simulate-webhook",
-            json={"mandate_id": "man_101", "failure_code": "NOT_A_CODE"},
-        )
+        with patch.dict(os.environ, {"OPERATOR_API_KEY": "test-operator-key"}):
+            response = self.client.post(
+                "/api/mandate/simulate-webhook",
+                json={"mandate_id": "man_101", "failure_code": "NOT_A_CODE"},
+                headers={"X-Operator-Key": "test-operator-key"},
+            )
         self.assertEqual(response.status_code, 422)
 
     def test_live_llm_is_open_to_visitors_but_other_parameters_are_not(self):
