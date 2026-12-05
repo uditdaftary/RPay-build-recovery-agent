@@ -9,7 +9,8 @@
  *   signal  ESCALATE and locked state only (engaged kill switch, a lever the frame holds).
  *   lever   black, the point lever: every strategy plate is a dark fill in a thin brass
  *           frame, and Escalate alone is signal red.
- *   lock    blue, the interlock held: a state the frame is holding, such as a dispute.
+ *   lock    blue, the interlock held: a state the frame is holding, such as a deferral to a
+ *           human or a statutory protection.
  *   brass   the plate frame, and number plates: tabular numerals on a brass fill.
  *
  * Decisions that are easy to undo by accident:
@@ -19,7 +20,12 @@
  *     one of those hues must be text, the lighter tint below is used.
  *   - A form error is not a lit route and not a locked lever. It uses --fault, a pale tint
  *     of the signal hue, as text and as a left rule on a raised panel. It never fills.
- *   - Settled and paid use --settled, a muted signal green derived for this purpose.
+ *   - Settled has no hue of its own. --settled is the strong off-white, so a success state
+ *     is the brightest line on the panel rather than a colour: 12.9 : 1 on ground, 11.3 : 1
+ *     on raised, 9.3 : 1 on its own tint over ground. It never reads as neutral (neutral is
+ *     a hairline or muted text) and never as a fault (the pale red below), and a success
+ *     also carries a glyph or a word, so it does not rely on brightness alone. Amber stays
+ *     with the attention ramp and signal red with ESCALATE, so neither is borrowed.
  */
 
 :root {
@@ -64,8 +70,8 @@
   --on-brass: #111111;      /* 6.1 : 1 on brass */
 
   /* Derived states. */
-  --settled: #8fc79f;       /* 7.0 : 1 on ground */
-  --settled-tint: rgb(143 199 159 / 0.12);
+  --settled: var(--text-strong);   /* 12.9 : 1 on ground */
+  --settled-tint: rgb(232 230 223 / 0.12);
   --fault: #f29b95;         /* 6.4 : 1 on ground, 5.6 : 1 on raised */
   --fault-tint: rgb(242 155 149 / 0.1);
   --focus: #e8e6df;
