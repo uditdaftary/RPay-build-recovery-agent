@@ -285,15 +285,21 @@
     font-size: var(--step-label);
   }
 
+  /* minmax(0, 1fr) and min-width: 0 let a column shrink below its content, so a long
+     nowrap subject is cut with an ellipsis instead of pinning the other column. */
   .details-box {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--space-5);
     margin: var(--space-2) 0;
     padding: var(--space-4) var(--space-5);
     background: var(--raised);
     border: 1px solid var(--hairline);
     border-radius: var(--radius);
+  }
+
+  .details-box > div {
+    min-width: 0;
   }
 
   .details-box > div > * + * {
@@ -394,8 +400,21 @@
     font-weight: var(--weight-strong);
   }
 
+  /* On a phone the matrix scrolls sideways and the drill-down row spans the whole table,
+     so a plain column would be wider than the screen. Sizing it to the wrapper's visible
+     width (cqw) and pinning it to the left edge keeps the text on screen. */
+  .table-wrap {
+    container-type: inline-size;
+  }
+
   @media (max-width: 768px) {
     .details-box { grid-template-columns: 1fr; }
+
+    .details-box {
+      position: sticky;
+      left: var(--space-3);
+      width: calc(100cqw - 2 * var(--space-3));
+    }
   }
 
   @media (max-width: 600px) {
