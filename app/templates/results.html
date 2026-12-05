@@ -685,7 +685,7 @@
                 <div class="callout">
                   <div class="draft-meta">
                     <h4 class="details-heading" style="margin: 0;">Drafted outreach copy</h4>
-                    <span class="plate plate-quiet">{{ item.drafted_copy_preview.channel | upper }} &bull; {{ item.drafted_copy_preview.language | upper }}</span>
+                    <span class="plate plate-quiet">{{ {'email': 'Email', 'whatsapp': 'WhatsApp', 'sms': 'SMS'}.get(item.drafted_copy_preview.channel, item.drafted_copy_preview.channel | capitalize) }} &bull; {{ item.drafted_copy_preview.language | upper }}</span>
                   </div>
                   <div class="draft-subject">
                     Subject: {{ item.drafted_copy_preview.subject | default('(No Subject - WhatsApp Template)', true) }}
@@ -843,10 +843,14 @@
   const copyModal = document.getElementById("copy-modal");
   let modalTriggerElement = null;
 
+  // Display names for channel codes; the same mapping the operator console uses.
+  const CHANNEL_LABELS = { email: "Email", whatsapp: "WhatsApp", sms: "SMS" };
+
   function makePlate(className, svgMarkup, text) {
     const plate = document.createElement("span");
     plate.className = "plate " + className;
-    plate.innerHTML = svgMarkup + text;
+    plate.innerHTML = svgMarkup;
+    plate.appendChild(document.createTextNode(text));
     return plate;
   }
 
@@ -868,7 +872,7 @@
     badgesContainer.appendChild(makePlate(
       "plate-quiet",
       '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>',
-      (copy.channel || "UNKNOWN").toUpperCase()
+      CHANNEL_LABELS[copy.channel] || copy.channel || "Unknown"
     ));
     badgesContainer.appendChild(makePlate(
       "plate-quiet",
