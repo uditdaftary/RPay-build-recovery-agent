@@ -137,14 +137,20 @@ _CONTACT_KEYS = frozenset(
         "to",
     }
 )
-_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
-# A `+`-prefixed international number, or an Indian mobile: ten digits starting 6-9,
-# optionally behind 0, 91 or +91, written whole or split 5+5 by a space or dash. Deliberately
-# narrow: dates, comma-formatted amounts and `UTR123456789` survive.
-_PHONE = re.compile(
-    r"\+\d[\d \-]{7,15}\d"
-    r"|(?<![\w+])(?:(?:\+|0)?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\w)"
-)
+# `%40` is a URL-encoded `@`: an address pasted from a link still names a person.
+_EMAIL = re.compile(r"[A-Za-z0-9._+-]+(?:@|%40)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", re.IGNORECASE)
+# Any run of 10 to 13 digits, optionally behind `+` or `00`, with up to two separator
+# characters (space, dash, dot, parentheses) between digits: covers mobiles in any grouping
+# (98123 45678, 98 1234 5678, 981-234-5678), 0091/+91 prefixes and landlines such as
+# (022) 2345 6789. It does not start inside a word, so `UTR930353157` survives, and dates,
+# comma-formatted amounts and times stay under ten digits per run.
+_PHONE = re.compile(r"(?<![\w+])(?:\+|00)?\d(?:[\s\-.()]{0,2}\d){9,12}(?!\w)")
+# A run that spans an ISO date is a date followed by a time or a second date, not a phone.
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _scrub_phone(match: re.Match[str]) -> str:
+    return match.group(0) if _ISO_DATE.search(match.group(0)) else REDACTED
 
 
 def _known_contact_patterns() -> list[re.Pattern[str]]:
@@ -162,7 +168,7 @@ def _known_contact_patterns() -> list[re.Pattern[str]]:
             if len(digits) >= 10:
                 phones.add(digits[-10:])
     patterns = [
-        re.compile(re.escape(email), re.IGNORECASE)
+        re.compile(re.escape(email).replace("@", "(?:@|%40)"), re.IGNORECASE)
         for email in sorted((e for e in emails if e), key=len, reverse=True)
     ]
     patterns.extend(re.compile(r"[\s-]?".join(phone)) for phone in sorted(phones))
@@ -173,8 +179,10 @@ def redact_contacts(value: Any) -> Any:
     """A copy of `value` with every email address and phone number replaced.
 
     Three nets, because any one alone misses something: known contact values from the
-    directory and `ALLOWED_RECIPIENT` (exact, case-insensitive), any string under a contact
-    key, and email/phone patterns in free text such as a redirected draft's body.
+    directory and `ALLOWED_RECIPIENT` (exact, case-insensitive), any value under a contact
+    key, and email/phone patterns in free text such as a redirected draft's body or a
+    visitor-written dispute reason. Dictionary keys are scrubbed too: a map keyed by
+    address would otherwise publish every address in its keys.
     """
     known = _known_contact_patterns()
 
@@ -182,16 +190,34 @@ def redact_contacts(value: Any) -> Any:
         for pattern in known:
             text = pattern.sub(REDACTED, text)
         text = _EMAIL.sub(REDACTED, text)
-        return _PHONE.sub(REDACTED, text)
+        return _PHONE.sub(_scrub_phone, text)
 
-    def walk(node: Any, key: str | None = None) -> Any:
+    def scrub_key(key: Any, taken: set[str]) -> Any:
+        if not isinstance(key, str):
+            return key
+        scrubbed = scrub_text(key)
+        # Two addresses collapse to the same redacted key; keep both values.
+        candidate, n = scrubbed, 1
+        while candidate in taken:
+            n += 1
+            candidate = f"{scrubbed}#{n}"
+        return candidate
+
+    def walk(node: Any, under_contact_key: bool = False) -> Any:
         if isinstance(node, dict):
-            return {k: walk(v, str(k)) for k, v in node.items()}
+            out: dict[Any, Any] = {}
+            for k, v in node.items():
+                out[scrub_key(k, set(out))] = walk(v, str(k) in _CONTACT_KEYS)
+            return out
         if isinstance(node, list | tuple):
-            return [walk(item) for item in node]
+            return [walk(item, under_contact_key) for item in node]
+        if under_contact_key and node is not None and not isinstance(node, bool):
+            # Any scalar under a contact key, not only strings: a phone stored as an int
+            # is still a phone.
+            if isinstance(node, str) and not node.strip():
+                return node
+            return REDACTED
         if isinstance(node, str):
-            if key in _CONTACT_KEYS and node.strip():
-                return REDACTED
             return scrub_text(node)
         return node
 

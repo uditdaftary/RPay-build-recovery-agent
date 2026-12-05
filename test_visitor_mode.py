@@ -588,3 +588,75 @@ def test_redaction_leaves_operator_data_unchanged_in_memory(monkeypatch):
         _queue_item()
         TestClient(app).get("/api/operator/queue")
     assert _REVIEW_QUEUE["DEB-201"][0]["recipient_email"] == DEBTOR_EMAIL
+
+
+# ------------------------------------------------------- free-text redaction shapes
+
+
+@pytest.mark.parametrize(
+    "contact",
+    [
+        "98 1234 5678",
+        "981-234-5678",
+        "98123 45678",
+        "98123.45678",
+        "00919812345678",
+        "+91 98123 45678",
+        "0091 98123 45678",
+        "022-2345 6789",
+        "(022) 2345 6789",
+        "ap@acme.example",
+        "ap%40acme.example",
+        "AP%40ACME.EXAMPLE",
+    ],
+)
+def test_free_text_contacts_are_redacted_without_a_directory_entry(monkeypatch, contact: str):
+    from app.contacts import REDACTED, redact_contacts
+
+    monkeypatch.delenv("DEBTOR_CONTACTS", raising=False)
+    monkeypatch.delenv("ALLOWED_RECIPIENT", raising=False)
+    text = redact_contacts(f"Dispute: wrong goods. Call {contact} after 5pm.")
+    assert REDACTED in text
+    assert not re.search(r"\d{4}", re.sub(r"[\s\-.()]", "", text)), text
+    assert "acme" not in text.lower()
+
+
+def test_redaction_keeps_what_is_not_contact_data():
+    from app.contacts import redact_contacts
+
+    text = (
+        "Due 2026-08-26, sent 2026-12-05T10:00:00+00:00, call at 2026-12-05 10:00, "
+        "Rs 1,23,456 under UTR930353157 on INV-4184, 12.5% concession, 3 of 7 kept, 45 days."
+    )
+    assert redact_contacts(text) == text
+
+
+def test_structured_contacts_are_redacted_whatever_their_type():
+    from app.contacts import REDACTED, redact_contacts
+
+    out = redact_contacts(
+        {
+            "recipient_phone": 919812345678,
+            "to": ["ap@acme.example", "ops@acme.example"],
+            "by_address": {"ap@acme.example": 1, "ops@acme.example": 2},
+            "redirected": True,
+            "phone": None,
+        }
+    )
+    assert out["recipient_phone"] == REDACTED
+    assert out["to"] == [REDACTED, REDACTED]
+    assert sorted(out["by_address"].values()) == [1, 2]  # both kept under redacted keys
+    assert "acme" not in json.dumps(out)
+    assert out["redirected"] is True and out["phone"] is None
+
+
+def test_a_visitor_written_dispute_reason_is_redacted_in_the_export(monkeypatch):
+    monkeypatch.delenv("DEBTOR_CONTACTS", raising=False)
+    audit.record(
+        "dispute.raised",
+        invoice_id="INV-4184",
+        reason="Short delivery. Reach our AP desk on 98 1234 5678 or ap%40buyer.example.",
+    )
+    export = TestClient(app).get("/api/operator/export").text
+    assert "1234 5678" not in export and "buyer.example" not in export
+    assert "Short delivery" in export
