@@ -39,9 +39,16 @@
   transform: translateY(1px);
 }
 
+/* A disabled control is flat: no fill, a hairline edge and muted text, so it never reads as
+   a live action (a half-faded amber button still does). The :hover pair holds that against
+   the variants' own hover colours. */
 .btn:disabled,
-.btn[aria-disabled="true"] {
-  opacity: 0.5;
+.btn:disabled:hover,
+.btn[aria-disabled="true"],
+.btn[aria-disabled="true"]:hover {
+  color: var(--text-muted);
+  background: transparent;
+  border-color: var(--hairline);
   cursor: not-allowed;
   transform: none;
 }

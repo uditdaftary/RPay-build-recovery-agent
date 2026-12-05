@@ -42,6 +42,19 @@
     gap: var(--space-2);
   }
 
+  /* Visitor view: a plain statement of what is locked and why. */
+  .readonly-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    font-size: var(--step-dense);
+  }
+
+  .readonly-note p {
+    flex: 1 1 320px;
+  }
+
   /* Master kill switch. Running is the lit route; engaged is the locked state. */
   .kill-switch-card {
     margin-bottom: var(--space-6);
@@ -357,6 +370,13 @@
   </div>
 </header>
 
+{% if not is_operator %}
+<div id="readonly-note" class="panel readonly-note" role="note">
+  <span class="plate plate-lock">Read only</span>
+  <p>You are viewing the console without an operator key. Contact details are redacted, and the kill switch, approve and reject controls are disabled.</p>
+</div>
+{% endif %}
+
 <!-- Master kill switch safety actuator -->
 <section id="kill-switch-section" class="panel kill-switch-card {% if kill_switch_active %}halted{% else %}running{% endif %}" aria-labelledby="kill-switch-heading">
   <div class="kill-switch-layout">
@@ -375,12 +395,12 @@
         All automated and queued outbound agent communications are strictly halted across all instances.
         {% else %}
         <span class="kill-indicator"><span class="lamp lamp-route" aria-hidden="true"></span>Active (normal operation).</span>
-        Continuous recovery pipeline is operating normally. Click to immediately halt all agent dispatches.
+        Continuous recovery pipeline is operating normally.{% if is_operator %} Click to immediately halt all agent dispatches.{% else %} Changing it needs an operator key.{% endif %}
         {% endif %}
       </p>
     </div>
     <div>
-      <button id="toggle-kill-switch" class="btn btn-actuator {% if kill_switch_active %}btn-secondary is-halted{% else %}btn-lock is-running{% endif %}" aria-describedby="kill-switch-desc">
+      <button id="toggle-kill-switch" class="btn btn-actuator {% if kill_switch_active %}btn-secondary is-halted{% else %}btn-lock is-running{% endif %}" aria-describedby="kill-switch-desc{% if not is_operator %} readonly-note{% endif %}"{% if not is_operator %} disabled{% endif %}>
         {% if kill_switch_active %}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
         <span class="btn-text">Deactivate kill switch (resume agents)</span>
@@ -409,6 +429,9 @@
   <p class="queue-note">
     All outbound actions requiring manual review before delivery are listed below.
   </p>
+  {% endif %}
+  {% if not is_operator %}
+  <p class="queue-note">Approve and reject are disabled in the read-only view.</p>
   {% endif %}
 
   {% if queue %}
@@ -445,8 +468,8 @@
           </td>
           <td>
             <div class="row-actions">
-              <button class="btn btn-primary btn-sm btn-approve" data-debtor-id="{{ item.debtor_id }}" aria-label="Approve and send action for {{ item.debtor_id }}">Approve &amp; send</button>
-              <button class="btn btn-secondary btn-sm btn-reject" data-debtor-id="{{ item.debtor_id }}" aria-label="Reject action for {{ item.debtor_id }}">Reject</button>
+              <button class="btn btn-primary btn-sm btn-approve" data-debtor-id="{{ item.debtor_id }}" aria-label="Approve and send action for {{ item.debtor_id }}"{% if not is_operator %} disabled aria-describedby="readonly-note"{% endif %}>Approve &amp; send</button>
+              <button class="btn btn-secondary btn-sm btn-reject" data-debtor-id="{{ item.debtor_id }}" aria-label="Reject action for {{ item.debtor_id }}"{% if not is_operator %} disabled aria-describedby="readonly-note"{% endif %}>Reject</button>
             </div>
           </td>
         </tr>
@@ -572,6 +595,9 @@
 <script>
   let killSwitchState = {{ 'true' if kill_switch_active else 'false' }};
   const operatorKey = {{ (operator_key | default('')) | tojson }};
+  // Without a verified key the controls are rendered disabled; this guard keeps a re-enabled
+  // button from sending a request the API would only answer with a 401.
+  const isOperator = {{ (is_operator | default(false)) | tojson }};
   const authHeaders = {
     "Content-Type": "application/json",
     ...(operatorKey ? { "X-Operator-Key": operatorKey } : {})
@@ -682,6 +708,7 @@
   const killSwitchBtn = document.getElementById("toggle-kill-switch");
   if (killSwitchBtn) {
     killSwitchBtn.addEventListener("click", async () => {
+      if (!isOperator) return;
       const newState = !killSwitchState;
       killSwitchBtn.disabled = true;
       const btnText = killSwitchBtn.querySelector(".btn-text");
@@ -951,6 +978,7 @@
   // Attach button listeners to review queue actions
   document.querySelectorAll(".btn-approve").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (!isOperator) return;
       const debtorId = btn.getAttribute("data-debtor-id");
       if (debtorId) approveItem(debtorId, btn);
     });
@@ -958,6 +986,7 @@
 
   document.querySelectorAll(".btn-reject").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (!isOperator) return;
       const debtorId = btn.getAttribute("data-debtor-id");
       if (debtorId) openRejectDialog(debtorId, btn);
     });
