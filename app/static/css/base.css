@@ -294,6 +294,12 @@ fieldset {
     padding: var(--space-5) var(--space-4) var(--space-7);
   }
 
+  /* The four links wrap onto two rows so every one is on screen and reachable by Tab. A
+     sticky two-row bar would hold a fifth of a phone screen, so it scrolls away instead. */
+  .site-nav {
+    position: static;
+  }
+
   .site-nav__inner {
     flex-wrap: wrap;
     padding: var(--space-2) var(--space-4) 0;
@@ -301,13 +307,8 @@ fieldset {
   }
 
   .nav-links {
+    flex-wrap: wrap;
     width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .nav-links::-webkit-scrollbar {
-    display: none;
   }
 
   .nav-link {
