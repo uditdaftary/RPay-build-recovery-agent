@@ -287,15 +287,11 @@
 
   /* minmax(0, 1fr) and min-width: 0 let a column shrink below its content, so a long
      nowrap subject is cut with an ellipsis instead of pinning the other column. */
+  /* The drill-down row (td) is already a tonal step, so the box adds no frame. */
   .details-box {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--space-5);
-    margin: var(--space-2) 0;
-    padding: var(--space-4) var(--space-5);
-    background: var(--raised);
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius);
   }
 
   .details-box > div {
@@ -375,7 +371,6 @@
     font-weight: var(--weight-strong);
     color: var(--text-strong);
     background: var(--ground-deep);
-    border: 1px solid var(--hairline);
     border-radius: var(--radius);
   }
 
@@ -400,21 +395,21 @@
     font-weight: var(--weight-strong);
   }
 
-  /* On a phone the matrix scrolls sideways and the drill-down row spans the whole table,
-     so a plain column would be wider than the screen. Sizing it to the wrapper's visible
-     width (cqw) and pinning it to the left edge keeps the text on screen. */
+  /* The matrix can be wider than its wrapper (a long verdict plate, or a phone), and the
+     drill-down row spans the whole table. Sizing the box to the wrapper's visible width
+     (cqw) and pinning it to the left edge keeps its text on screen at any width. */
   .table-wrap {
     container-type: inline-size;
   }
 
+  .details-box {
+    position: sticky;
+    left: var(--space-3);
+    width: min(100%, calc(100cqw - 2 * var(--space-3)));
+  }
+
   @media (max-width: 768px) {
     .details-box { grid-template-columns: 1fr; }
-
-    .details-box {
-      position: sticky;
-      left: var(--space-3);
-      width: calc(100cqw - 2 * var(--space-3));
-    }
   }
 
   @media (max-width: 600px) {

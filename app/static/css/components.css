@@ -363,6 +363,14 @@ input[type="radio"] {
   border-radius: var(--radius-lg);
 }
 
+/* One framed layer per stack. Inside a panel the table sits on the panel surface and
+   is separated by the head's tonal band and the row rules, not by a second frame. */
+.panel .table-wrap {
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
 .table {
   width: 100%;
   text-align: left;
@@ -399,7 +407,9 @@ input[type="radio"] {
   text-align: right;
 }
 
-/* ---- Chips and callouts ------------------------------------------------------ */
+/* ---- Chips and callouts ------------------------------------------------------
+   A callout lives inside a framed surface (panel, dialog), so it is a region marked by
+   a rule on its top edge, never a second box. The variants colour that rule. */
 .chip {
   display: inline-flex;
   align-items: center;
@@ -419,22 +429,20 @@ input[type="radio"] {
 
 .callout {
   overflow-wrap: anywhere; /* model errors can carry long URLs */
-  padding: var(--space-3) var(--space-4);
-  background: var(--ground-deep);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius);
+  padding: var(--space-3) 0 0;
+  border-top: 1px solid var(--hairline);
 }
 
 .callout-fault {
-  border-color: var(--fault);
+  border-top-color: var(--fault);
 }
 
 .callout-settled {
-  border-color: var(--settled);
+  border-top-color: var(--settled);
 }
 
 .callout-route {
-  border-color: var(--route);
+  border-top-color: var(--route);
 }
 
 /* ---- Empty, loading and error states ----------------------------------------
@@ -495,7 +503,8 @@ details[open] > summary::before {
   transform: rotate(45deg);
 }
 
-/* ---- Drafted message text --------------------------------------------------- */
+/* ---- Drafted message text ---------------------------------------------------
+   Always inside a framed surface, so it is a tonal step (a darker fill), not a box. */
 .pre-block {
   overflow-wrap: anywhere;
   margin: 0;
@@ -506,7 +515,6 @@ details[open] > summary::before {
   white-space: pre-wrap;
   color: var(--text);
   background: var(--ground-deep);
-  border: 1px solid var(--hairline);
   border-radius: var(--radius);
 }
 

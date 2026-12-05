@@ -129,10 +129,6 @@
     font-size: var(--step-dense);
   }
 
-  .queue-table-wrap {
-    background: var(--ground-deep);
-  }
-
   .debtor-name {
     color: var(--text-strong);
     font-weight: var(--weight-strong);
@@ -153,19 +149,15 @@
 
   .details-row td {
     padding: var(--space-3) var(--space-4);
-    background: var(--ground-deep);
   }
 
   .details-row details {
     font-size: var(--step-dense);
   }
 
+  /* No frame: the panel is the one framed layer; the drafted body below is a tonal step. */
   .details-box {
     margin-top: var(--space-2);
-    padding: var(--space-4);
-    background: var(--raised);
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius);
   }
 
   .details-box > * + * {
@@ -202,7 +194,6 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
     margin: var(--space-5) 0 0 var(--space-2);
     padding-left: var(--space-6);
   }
@@ -217,13 +208,12 @@
     background: var(--edge);
   }
 
+  /* A station is a region of the panel set off by a rule, not a box inside it. */
   .timeline-node {
     position: relative;
     overflow-wrap: anywhere;
-    padding: var(--space-4);
-    background: var(--ground-deep);
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius);
+    padding: var(--space-4) 0;
+    border-top: 1px solid var(--hairline);
   }
 
   .timeline-marker {
@@ -269,7 +259,10 @@
 
   .node-reasoning {
     margin-bottom: var(--space-2);
+    padding: var(--space-3);
     font-size: var(--step-dense);
+    background: var(--ground-deep);
+    border-radius: var(--radius);
   }
 
   .node-rejected {
@@ -523,7 +516,7 @@
         </div>
         <span class="node-time tabular" title="{{ d.ts }}">{{ d.ts[:16] | replace("T", " ") }} UTC</span>
       </div>
-      <div class="callout node-reasoning">{{ d.reasoning }}</div>
+      <div class="node-reasoning">{{ d.reasoning }}</div>
       {% for r in d.rejected_actions %}
       <div class="node-rejected">Rejected <strong>{{ r.strategy }}</strong>: {{ r.reason }}</div>
       {% endfor %}
