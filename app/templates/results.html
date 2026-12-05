@@ -835,24 +835,6 @@
     });
   });
 
-  // Staggered KPI card animation (respects prefers-reduced-motion)
-  function initKPIAnimations() {
-    if (!PayUpMotion.canAnimate()) return;
-    PayUpMotion.run('.stat-card', {
-      translateY: [8, 0],
-      opacity: [0, 1],
-      delay: anime.stagger(40),
-      duration: 320,
-      ease: 'outQuad'
-    });
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initKPIAnimations);
-  } else {
-    initKPIAnimations();
-  }
-
   // Native Dialog Controls (modern-web-guidance)
   const copyModal = document.getElementById("copy-modal");
   let modalTriggerElement = null;
