@@ -302,20 +302,41 @@ def test_a_forged_cookie_is_rejected_and_treated_as_a_new_visitor(monkeypatch, t
     assert res.json()["remaining_usd"] == pytest.approx(0.1)
 
 
-def test_server_refuses_to_start_without_a_cookie_secret():
+def test_a_missing_cookie_secret_does_not_take_the_app_down():
     for secret in ("", "too-short"):
         env = {**os.environ, "VISITOR_COOKIE_SECRET": secret, "DATABASE_URL": ""}
         env.setdefault("RAZORPAY_KEY_ID", "rzp_test_placeholder")
         env.setdefault("RAZORPAY_KEY_SECRET", "placeholder")
         proc = subprocess.run(
-            [sys.executable, "-c", "import app.server"],
+            [sys.executable, "-c", "import app.server; assert app.server._VISITOR_SECRET is None"],
             cwd=Path(__file__).parent,
             env=env,
             capture_output=True,
             text=True,
         )
-        assert proc.returncode != 0
-        assert "VISITOR_COOKIE_SECRET" in proc.stderr
+        assert proc.returncode == 0, proc.stderr
+        assert "VISITOR_COOKIE_SECRET" in proc.stderr  # logged loudly at import
+
+
+def test_without_a_cookie_secret_visitors_get_the_stand_in(monkeypatch, fake_model):
+    from app import server
+
+    monkeypatch.setattr(server, "_VISITOR_SECRET", None)
+    client = TestClient(app)
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert "set-cookie" not in health.headers
+
+    data = client.get("/api/results?live_llm=true").json()
+    assert fake_model.calls == []
+    assert data["live_mode"] == "offline" and data["live_available"] is False
+    assert set(data["provenance_summary"]["offline_reasons"]) == {
+        llm.VISITOR_IDENTITY_UNAVAILABLE,
+        "policy_rule",
+    }
+    # The operator still runs live: only visitor mode depends on the secret.
+    operator = client.get("/api/results?live_llm=true", headers={"X-Operator-Key": OPERATOR_KEY})
+    assert operator.json()["live_mode"] == "live"
 
 
 # ----------------------------------------------------------------- live budget

@@ -56,6 +56,7 @@ def override_complete(override: Callable[..., str]) -> Generator[None, None, Non
 OFFLINE_EVALUATOR = "deterministic_evaluator"
 LIVE_MODEL_NOT_CONFIGURED = "live_model_not_configured"
 BUDGET_LEDGER_UNAVAILABLE = "budget_ledger_unavailable"
+VISITOR_IDENTITY_UNAVAILABLE = "visitor_identity_unavailable"
 VISITOR_BUDGET_EXHAUSTED = store.VISITOR_BUDGET_EXHAUSTED
 DAILY_BUDGET_EXHAUSTED = store.DAILY_BUDGET_EXHAUSTED
 
@@ -80,7 +81,7 @@ class LiveBudget:
     point instead of flickering back on for a debtor with a shorter prompt.
     """
 
-    visitor_id: str
+    visitor_id: str | None
     standin: Callable[..., str]
     offline_reason: str | None = None
     live_calls: int = 0
@@ -93,13 +94,22 @@ _live_budget: contextvars.ContextVar[LiveBudget | None] = contextvars.ContextVar
 
 
 @contextlib.contextmanager
-def visitor_budget(visitor_id: str, standin: Callable[..., str]) -> Generator[LiveBudget, None, None]:
+def visitor_budget(
+    visitor_id: str | None,
+    standin: Callable[..., str],
+    *,
+    offline_reason: str | None = None,
+) -> Generator[LiveBudget, None, None]:
     """Charge every live call made inside this block to `visitor_id`'s budget.
 
     Outside such a block calls are unbudgeted, which is what the CLI, the ablation and an
-    operator holding the key run under.
+    operator holding the key run under. `offline_reason` starts the block already latched
+    offline, for a caller that knows up front no live call may be made; a budget with no
+    visitor to charge must be opened that way.
     """
-    budget = LiveBudget(visitor_id=visitor_id, standin=standin)
+    if visitor_id is None and offline_reason is None:
+        raise ValueError("a live budget needs a visitor to charge, or an offline reason")
+    budget = LiveBudget(visitor_id=visitor_id, standin=standin, offline_reason=offline_reason)
     token = _live_budget.set(budget)
     try:
         yield budget
@@ -169,7 +179,7 @@ def _standin(budget: LiveBudget, reason: str, prompt: str, **kwargs: Any) -> Com
         budget.offline_reason = reason
         logger.warning(
             "live model off for visitor %s...: %s; serving the deterministic stand-in",
-            budget.visitor_id[:6],
+            (budget.visitor_id or "unknown")[:6],
             reason,
         )
     return Completion(
@@ -177,15 +187,24 @@ def _standin(budget: LiveBudget, reason: str, prompt: str, **kwargs: Any) -> Com
     )
 
 
-def budget_status(visitor_id: str) -> dict[str, Any]:
+def budget_status(visitor_id: str | None) -> dict[str, Any]:
     """What a visitor has left, in the shape the results page and API publish.
 
     `live_available` is a necessary condition, not a promise: it is true when the model is
     configured and both caps still hold at least the output ceiling of one call to the
-    primary model. A long prompt can still be refused.
+    primary model. A long prompt can still be refused. `visitor_id=None` is a visitor the
+    server could not identify, who gets no live calls.
     """
     cap = config.LIVE_LLM_VISITOR_BUDGET_MICRO_USD
     daily_cap = config.LIVE_LLM_DAILY_BUDGET_MICRO_USD
+    if visitor_id is None:
+        return {
+            "cap_usd": cap / config.MICRO_USD_PER_USD,
+            "remaining_usd": None,
+            "daily_cap_usd": daily_cap / config.MICRO_USD_PER_USD,
+            "daily_remaining_usd": None,
+            "live_available": False,
+        }
     try:
         spent, daily_spent = store.live_spend(visitor_id, spend_day())
     except Exception:

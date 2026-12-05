@@ -23,8 +23,11 @@ import re
 import secrets
 import threading
 from collections import Counter, OrderedDict
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from copy import deepcopy
 from datetime import date, timedelta
+from typing import Any
 
 import razorpay
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -93,29 +96,37 @@ _VISITOR_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{22,64}")
 _SIGNATURE_PATTERN = re.compile(r"[0-9a-f]{64}")
 
 
-def _visitor_cookie_secret() -> bytes:
+def _visitor_cookie_secret() -> bytes | None:
+    """The cookie-signing secret, or None with visitor live mode switched off.
+
+    Not fatal. This module is also checkout, the resolution page and the Razorpay webhook,
+    which is the system of record for settlement, and a missing visitor-mode secret must
+    not take those down. Without it no visitor can be identified, so no visitor budget can
+    be charged and every visitor live run is served by the stand-in.
+    """
     secret = os.getenv("VISITOR_COOKIE_SECRET", "").strip()
     if len(secret) < 32:
-        raise RuntimeError(
-            "VISITOR_COOKIE_SECRET must be set to at least 32 characters. It signs the visitor "
-            "cookie the live-model budget is charged to. Generate one with "
+        logger.error(
+            "VISITOR_COOKIE_SECRET is unset or shorter than 32 characters, so visitor live "
+            "mode is OFF: visitors get the deterministic stand-in. Everything else keeps "
+            "working. Generate one with "
             "`python -c \"import secrets; print(secrets.token_urlsafe(48))\"`."
         )
+        return None
     return secret.encode("utf-8")
 
 
-# Checked at import so a deployment without it fails on its first request, loudly, rather
-# than serving visitors an unsigned (and therefore unlimited) budget.
 _VISITOR_SECRET = _visitor_cookie_secret()
 
 
 def _visitor_signature(visitor_id: str) -> str:
+    assert _VISITOR_SECRET is not None, "callers check the secret first"
     return hmac.new(_VISITOR_SECRET, visitor_id.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def verified_visitor_id(cookie: str | None) -> str | None:
     """The visitor id inside a cookie this server signed, or None."""
-    if not cookie or len(cookie) > 160:
+    if _VISITOR_SECRET is None or not cookie or len(cookie) > 160:
         return None
     visitor_id, _, signature = cookie.rpartition(".")
     if not _VISITOR_ID_PATTERN.fullmatch(visitor_id) or not _SIGNATURE_PATTERN.fullmatch(signature):
@@ -132,6 +143,10 @@ def _is_https(request: Request) -> bool:
 
 @app.middleware("http")
 async def visitor_identity(request: Request, call_next):  # type: ignore[no-untyped-def]
+    if _VISITOR_SECRET is None:
+        # No way to sign an identity, so none is issued; see _visitor_cookie_secret.
+        request.state.visitor_id = None
+        return await call_next(request)
     cookie = request.cookies.get(VISITOR_COOKIE)
     visitor_id = verified_visitor_id(cookie)
     issue = visitor_id is None
@@ -1209,13 +1224,13 @@ def get_results_data(
     seed: int = 42,
     as_of: str = "2026-08-26",
     live_llm: bool = False,
-    visitor_id: str | None = None,
+    live_scope: Callable[[], AbstractContextManager[Any]] | None = None,
 ) -> dict[str, object]:
     """Execute evaluation run and return enriched benchmark results.
 
-    A live run with `visitor_id` is charged to that visitor's budget and falls back to the
-    deterministic stand-in, labelled offline, once the budget or the day's cap runs out.
-    `visitor_id=None` is an operator run and is not budgeted.
+    A live run executes inside `live_scope()` when one is given: the server passes a
+    visitor's budget, which falls back to the deterministic stand-in, labelled offline,
+    once the budget or the day's cap runs out. Without one the run is unscoped.
     """
     cache_key = (seed, as_of)
     if not live_llm and cache_key in _RESULTS_CACHE:
@@ -1230,8 +1245,8 @@ def get_results_data(
         exp = replay.load(seed, as_of) if live_llm else None
         replayed = exp is not None
         if exp is None:
-            if live_llm and visitor_id is not None:
-                with llm.visitor_budget(visitor_id, standin=_deterministic_mock_llm):
+            if live_llm and live_scope is not None:
+                with live_scope():
                     exp = run_experiment(seed=seed, as_of=as_of, live_llm=True)
             else:
                 exp = run_experiment(seed=seed, as_of=as_of, live_llm=live_llm)
@@ -1325,9 +1340,15 @@ def get_results_data(
         return res_data
 
 
-def _budget_holder(request: Request, viewer: dict[str, object]) -> str | None:
-    """The visitor a live run is charged to; None for an operator, who is not budgeted."""
-    return None if viewer["is_operator"] else request.state.visitor_id
+def _live_scope(
+    request: Request, viewer: dict[str, object]
+) -> Callable[[], AbstractContextManager[Any]] | None:
+    """What a live run from this request executes inside. None for an operator: not budgeted."""
+    if viewer["is_operator"]:
+        return None
+    visitor_id = request.state.visitor_id
+    reason = None if visitor_id is not None else llm.VISITOR_IDENTITY_UNAVAILABLE
+    return lambda: llm.visitor_budget(visitor_id, _deterministic_mock_llm, offline_reason=reason)
 
 
 def _viewer_fields(request: Request) -> dict[str, object]:
@@ -1360,7 +1381,7 @@ def get_api_results(
     viewer = _viewer_fields(request)
     try:
         data = get_results_data(
-            seed=seed, as_of=as_of, live_llm=live_llm, visitor_id=_budget_holder(request, viewer)
+            seed=seed, as_of=as_of, live_llm=live_llm, live_scope=_live_scope(request, viewer)
         )
         # Budget read after the run, so the figure reflects what this request spent.
         return JSONResponse({**data, **_viewer_fields(request)})
@@ -1388,7 +1409,7 @@ def results_page(
     viewer = _viewer_fields(request)
     try:
         data = get_results_data(
-            seed=seed, as_of=as_of, live_llm=live_llm, visitor_id=_budget_holder(request, viewer)
+            seed=seed, as_of=as_of, live_llm=live_llm, live_scope=_live_scope(request, viewer)
         )
         viewer = _viewer_fields(request)
     except Exception as exc:

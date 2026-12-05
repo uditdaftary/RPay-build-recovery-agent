@@ -15,8 +15,8 @@ import os
 
 import pytest
 
-# `app.server` refuses to import without a cookie-signing secret. Set before any test
-# module imports it; a test-only value, never a deployment's.
+# Without a cookie-signing secret `app.server` switches visitor live mode off. Set before
+# any test module imports it; a test-only value, never a deployment's.
 os.environ.setdefault("VISITOR_COOKIE_SECRET", "test-only-visitor-cookie-secret-not-for-deploys")
 
 
