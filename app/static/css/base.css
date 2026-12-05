@@ -1,0 +1,328 @@
+/* Reset, document defaults, page frame (nav, footer) and layout utilities. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--step-0);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: var(--route);
+  color: var(--on-route);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Headings: sentence case, no tracking. */
+h1,
+h2,
+h3,
+h4 {
+  color: var(--text-strong);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-heading);
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(var(--step-3), 1.3rem + 2vw, var(--step-5));
+  margin-bottom: var(--space-2);
+}
+
+h2 {
+  font-size: var(--step-2);
+}
+
+h3 {
+  font-size: var(--step-1);
+}
+
+h4 {
+  font-size: var(--step-0);
+}
+
+p {
+  color: var(--text);
+  max-width: var(--measure);
+}
+
+p + p {
+  margin-top: var(--space-3);
+}
+
+strong {
+  font-weight: var(--weight-strong);
+}
+
+a {
+  color: var(--route);
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  color: var(--route-hover);
+}
+
+code,
+kbd,
+pre,
+.mono {
+  font-family: var(--font-mono);
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+fieldset {
+  border: 0;
+}
+
+/* Thin, quiet scrollbars to match the panel. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+/* Skip link. */
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: var(--space-4);
+  z-index: 1000;
+  padding: var(--space-2) var(--space-4);
+  background: var(--route);
+  color: var(--on-route);
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+  border-radius: var(--radius);
+}
+
+.skip-link:focus-visible {
+  top: var(--space-3);
+}
+
+/* Page frame. */
+.wrap {
+  flex: 1;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5) var(--space-8);
+}
+
+.wrap-narrow {
+  max-width: 620px;
+}
+
+/* Top bar, fixed to the page edge. */
+.site-nav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--ground-deep);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.site-nav__inner {
+  max-width: 1200px;
+  min-height: var(--nav-height);
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-strong);
+  text-decoration: none;
+  font-size: var(--step-1);
+  font-weight: var(--weight-strong);
+}
+
+.brand:hover {
+  color: var(--text-strong);
+}
+
+.brand__mark {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.nav-links {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-1);
+  list-style: none;
+}
+
+.nav-link {
+  position: relative; /* contains the sr-only text, which would otherwise widen the page */
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  transition: color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.nav-link:hover {
+  color: var(--text-strong);
+}
+
+/* The current page is the lit route. */
+.nav-link[aria-current="page"] {
+  color: var(--text-strong);
+  border-bottom-color: var(--route);
+}
+
+.site-footer {
+  margin-top: auto;
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--hairline);
+  background: var(--ground-deep);
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.site-footer__inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+}
+
+.site-footer a {
+  color: var(--text);
+}
+
+/* Layout and text utilities. */
+.cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cluster-gap, var(--space-3));
+}
+
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.text-muted {
+  color: var(--text-muted);
+}
+
+.text-settled {
+  color: var(--settled);
+}
+
+.text-route {
+  color: var(--route);
+}
+
+/* Money, counts and dates: columns of figures must line up. */
+.tabular,
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Touch targets and small screens. */
+@media (max-width: 768px) {
+  .wrap {
+    padding: var(--space-5) var(--space-4) var(--space-7);
+  }
+
+  /* The four links wrap onto two rows so every one is on screen and reachable by Tab. A
+     sticky two-row bar would hold a fifth of a phone screen, so it scrolls away instead. */
+  .site-nav {
+    position: static;
+  }
+
+  .site-nav__inner {
+    flex-wrap: wrap;
+    padding: var(--space-2) var(--space-4) 0;
+    gap: var(--space-1);
+  }
+
+  .nav-links {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .nav-link {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

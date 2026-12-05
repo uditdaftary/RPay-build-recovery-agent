@@ -32,7 +32,8 @@ from typing import Any
 import razorpay
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
@@ -180,6 +181,18 @@ async def visitor_identity(request: Request, call_next):  # type: ignore[no-unty
         )
     return response
 templates = Jinja2Templates(directory=str(PROJECT_ROOT / "app" / "templates"))
+
+# Stylesheets, scripts and the brand mark. The directory is inside `app/`, which
+# vercel.json already ships in the function bundle, so no extra include is needed.
+STATIC_DIR = PROJECT_ROOT / "app" / "static"
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> FileResponse:
+    """Browsers ask for this path by convention even when the page declares an icon."""
+    return FileResponse(STATIC_DIR / "brand" / "favicon.ico", media_type="image/x-icon")
+
 
 def _load_invoices() -> dict[str, dict]:
     """The live payment surface, built from the seeded ledger and keyed by invoice id.

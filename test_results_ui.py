@@ -81,13 +81,13 @@ class TestResultsUIAndAPI(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response.headers["content-type"])
         body = response.text
-        self.assertIn("Evaluation Benchmark &amp; Counterfactual", body)
-        self.assertIn("Portfolio Overview", body)
-        self.assertIn("Strategy Distribution", body)
-        self.assertIn("Hard-Case Adjudication Matrix", body)
+        self.assertIn("Evaluation benchmark &amp; counterfactual", body)
+        self.assertIn("Portfolio overview", body)
+        self.assertIn("strategy distribution", body)
+        self.assertIn("Hard-case adjudication matrix", body)
         self.assertIn("Kaveri Textiles", body)
         self.assertIn("Silverline Interiors", body)
-        self.assertIn("Operator Console", body)
+        self.assertIn("Operator console", body)
 
     def test_get_api_results_invalid_as_of_returns_400(self):
         response = self.client.get("/api/results?as_of=invalid-date")
