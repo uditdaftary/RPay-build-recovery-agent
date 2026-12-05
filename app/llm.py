@@ -187,6 +187,11 @@ def _standin(budget: LiveBudget, reason: str, prompt: str, **kwargs: Any) -> Com
     )
 
 
+def durable_ledger_available() -> bool:
+    """A spend ledger every instance shares, or an explicit opt-in to a per-process one."""
+    return store.is_enabled() or config.ephemeral_budget_allowed()
+
+
 def budget_status(visitor_id: str | None) -> dict[str, Any]:
     """What a visitor has left, in the shape the results page and API publish.
 
@@ -227,6 +232,7 @@ def budget_status(visitor_id: str | None) -> dict[str, Any]:
         "daily_cap_usd": daily_cap / config.MICRO_USD_PER_USD,
         "daily_remaining_usd": daily_remaining / config.MICRO_USD_PER_USD,
         "live_available": bool(config.GOOGLE_API_KEY and chain)
+        and durable_ledger_available()
         and min(remaining, daily_remaining) >= one_call,
     }
 
@@ -303,6 +309,8 @@ def complete(
             return _standin(budget, budget.offline_reason, prompt, **call_kwargs)
         if not config.GOOGLE_API_KEY:
             return _standin(budget, LIVE_MODEL_NOT_CONFIGURED, prompt, **call_kwargs)
+        if not durable_ledger_available():
+            return _standin(budget, BUDGET_LEDGER_UNAVAILABLE, prompt, **call_kwargs)
         # Without an output ceiling there is no worst case to reserve. Thinking tokens count
         # against it, so it bounds the whole billed output.
         generation_config.max_output_tokens = config.LIVE_LLM_MAX_OUTPUT_TOKENS

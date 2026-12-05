@@ -118,6 +118,14 @@ def _visitor_cookie_secret() -> bytes | None:
 
 _VISITOR_SECRET = _visitor_cookie_secret()
 
+if not llm.durable_ledger_available():
+    # Once, at startup: every visitor live call would otherwise log its own refusal.
+    logger.warning(
+        "visitor live mode is OFF: DATABASE_URL is unset, so the spend ledger would be "
+        "per-process and the daily cap would not be global. Set DATABASE_URL, or set "
+        "LIVE_LLM_ALLOW_EPHEMERAL_BUDGET=1 for local development."
+    )
+
 
 def _visitor_signature(visitor_id: str) -> str:
     assert _VISITOR_SECRET is not None, "callers check the secret first"

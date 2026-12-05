@@ -68,6 +68,7 @@ def _isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.setattr(audit, "AUDIT_DIR", tmp_path)
     monkeypatch.setattr(audit, "EVENT_LOG", tmp_path / "events.jsonl")
     monkeypatch.setenv("OPERATOR_API_KEY", OPERATOR_KEY)
+    monkeypatch.setenv("LIVE_LLM_ALLOW_EPHEMERAL_BUDGET", "1")
     monkeypatch.setattr(config, "LLM_MODEL", "gemini-3.6-flash")
     monkeypatch.setattr(config, "LLM_FALLBACK_MODELS", ["gemini-3.5-flash-lite"])
     store.reset_live_spend_for_tests()
@@ -441,6 +442,20 @@ def test_no_model_key_means_the_stand_in_and_no_spend(monkeypatch):
     assert (completion.live, completion.offline_reason) == (False, llm.LIVE_MODEL_NOT_CONFIGURED)
     assert store.live_spend("visitor-k", llm.spend_day()) == (0, 0)
     assert llm.budget_status("visitor-k")["live_available"] is False
+
+
+def test_a_per_process_ledger_refuses_visitor_live_calls_unless_opted_in(monkeypatch, fake_model):
+    monkeypatch.delenv("LIVE_LLM_ALLOW_EPHEMERAL_BUDGET")
+    assert not store.is_enabled()
+    with llm.visitor_budget("visitor-x", standin=_deterministic_mock_llm):
+        completion = llm.complete("DEBTOR PROFILE:\n{}\n")
+    assert (completion.live, completion.offline_reason) == (False, llm.BUDGET_LEDGER_UNAVAILABLE)
+    assert fake_model.calls == []
+    assert llm.budget_status("visitor-x")["live_available"] is False
+
+    monkeypatch.setenv("LIVE_LLM_ALLOW_EPHEMERAL_BUDGET", "1")
+    with llm.visitor_budget("visitor-y", standin=_deterministic_mock_llm):
+        assert llm.complete("DEBTOR PROFILE:\n{}\n").live is True
 
 
 # ------------------------------------------------------------ results labelling

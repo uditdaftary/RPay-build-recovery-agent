@@ -104,6 +104,18 @@ LIVE_LLM_DAILY_BUDGET_MICRO_USD = _usd_micro("LIVE_LLM_DAILY_BUDGET_USD", "1.00"
 # billed at the output rate (https://ai.google.dev/gemini-api/docs/thinking, read
 # 2026-12-05), so without this ceiling no reservation would be a worst case.
 LIVE_LLM_MAX_OUTPUT_TOKENS = int(os.getenv("LIVE_LLM_MAX_OUTPUT_TOKENS", "8192"))
+
+
+def ephemeral_budget_allowed() -> bool:
+    """Whether visitor live calls may be charged to an in-process spend ledger.
+
+    Off by default. Without `DATABASE_URL` the ledger lives in process memory, so on
+    serverless every instance and every cold start would get its own fresh daily cap: the
+    backstop would scale with instance count instead of bounding the bill. Local
+    development and the test suite opt in with LIVE_LLM_ALLOW_EPHEMERAL_BUDGET=1. Read at
+    call time, like DATABASE_URL.
+    """
+    return os.getenv("LIVE_LLM_ALLOW_EPHEMERAL_BUDGET", "").strip() == "1"
 if LIVE_LLM_MAX_OUTPUT_TOKENS <= 0:
     raise RuntimeError("LIVE_LLM_MAX_OUTPUT_TOKENS must be positive")
 
