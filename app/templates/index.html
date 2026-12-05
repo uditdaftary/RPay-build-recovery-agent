@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import state_plate, aging_plate %}
+{% from "_macros.html" import state_plate, aging_plate, label %}
 
 {% block title %}PayUpPal | Autonomous Indian B2B receivables recovery{% endblock %}
 
@@ -193,7 +193,7 @@
   <div class="principles">
     <div class="principle">
       <h3>Intelligent restraint</h3>
-      <p>The agent treats WAIT as a first-class strategy. Account-level historical payment reliability and active opt-outs trigger immediate suppression, preventing relationship damage.</p>
+      <p>The agent treats {{ label('strategy', 'WAIT') }} as a first-class strategy. Account-level historical payment reliability and active opt-outs trigger immediate suppression, preventing relationship damage.</p>
     </div>
     <div class="principle">
       <h3>India statutory grounding</h3>

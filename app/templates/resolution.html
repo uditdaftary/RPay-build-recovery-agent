@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import aging_plate %}
+{% from "_macros.html" import aging_plate, LABELS %}
 
 {% block title %}Invoice #{{ invoice.invoice_id }} resolution | {{ invoice.supplier }}{% endblock %}
 
@@ -269,7 +269,7 @@
     {% endif %}
 
     <!-- Lifecycle timeline -->
-    {% set outcome = {'PAID': 'Paid', 'PARTIALLY_PAID': 'Part paid', 'PROMISED': 'Date agreed', 'DISPUTED': 'Disputed'}.get(invoice.status) %}
+    {% set outcome = LABELS.outcome.get(invoice.status) %}
     <ol class="timeline" aria-label="Invoice settlement lifecycle">
       <li class="timeline-step completed">
         <div class="timeline-dot" aria-hidden="true">
@@ -374,6 +374,7 @@
 <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 <script>
   const TOKEN = {{ token | tojson }};
+  const DISPUTE_LABELS = {{ LABELS.dispute | tojson }};
   const KEY_ID = {{ razorpay_key_id | tojson }};
   const INVOICE_ID = {{ invoice.invoice_id | tojson }};
   const DEBTOR = {{ invoice.debtor | tojson }};
@@ -489,7 +490,7 @@
       const statNote = res.statutory_clock_suspended
         ? " • MSMED statutory interest clock paused pending resolution."
         : " • Objection logged past the 15-day deemed acceptance window.";
-      const msg = "Objection raised [" + res.category + "]" + statNote
+      const msg = "Objection raised [" + (DISPUTE_LABELS[res.category] || res.category) + "]" + statNote
         + "\nRequired documentation: " + res.evidence_required;
       show("dispute-status", msg, true);
     } catch (err) {

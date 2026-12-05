@@ -11,6 +11,12 @@ import re
 import unittest
 from pathlib import Path
 
+from jinja2 import Environment, FileSystemLoader
+
+from app.disputes import DisputeCategory
+from app.envelope import ActionClass, Channel, Strategy
+from app.ledger import InvoiceState
+
 APP = Path(__file__).parent / "app"
 STYLES = sorted((APP / "static" / "css").glob("*.css"))
 SCRIPTS = sorted((APP / "static" / "js").glob("*.js"))
@@ -92,6 +98,24 @@ class TestDesignRules(unittest.TestCase):
             levels = [int(level) for level in re.findall(r"<h([1-6])\b", read(path))]
             for previous, level in zip([0] + levels, levels, strict=False):
                 self.assertLessEqual(level - previous, 1, f"{path.name} jumps from h{previous} to h{level}")
+
+    def test_every_enum_member_the_pages_show_has_a_sentence_case_label(self):
+        labels = Environment(loader=FileSystemLoader(APP / "templates")).get_template("_macros.html").module.LABELS
+        shown = {
+            "strategy": Strategy,
+            "state": InvoiceState,
+            "channel": Channel,
+            "action": ActionClass,
+            "dispute": DisputeCategory,
+        }
+        for kind, enum in shown.items():
+            for member in enum:
+                self.assertIn(str(member.value), labels[kind], f"no {kind} label for {member.value}")
+        for kind, table in labels.items():
+            for value, text in table.items():
+                # Short acronyms (SMS) are fine; a machine name or shouted word is not.
+                self.assertFalse(len(text) > 3 and text.isupper(), f"{kind} {value} label is all caps: {text}")
+                self.assertNotIn("_", text, f"{kind} {value} label is a machine name: {text}")
 
 
 if __name__ == "__main__":

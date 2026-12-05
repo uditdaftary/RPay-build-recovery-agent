@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import strategy_plate %}
+{% from "_macros.html" import strategy_plate, label %}
 
 {% block title %}Operator console | Human-in-the-loop &amp; kill switch{% endblock %}
 
@@ -434,7 +434,7 @@
           <td>{{ strategy_plate(item.strategy) }}</td>
           <td class="num"><strong>{{ item.ask_amount_display }}</strong></td>
           <td>
-            {{ {'email': 'Email', 'whatsapp': 'WhatsApp', 'sms': 'SMS'}.get(item.channel, item.channel | capitalize) }} &middot; {{ item.language | upper }}
+            {{ label('channel', item.channel) }} &middot; {{ item.language | upper }}
           </td>
           <td>
             {% if item.is_statutory %}
@@ -497,7 +497,7 @@
       <h2 id="log-heading">Agent decision audit trail</h2>
       <p class="section-note">Immutable event ledger for verifiable recovery policy governance</p>
     </div>
-    <span class="chip"><strong>{{ decisions | length }}</strong> most recent <code>decision.made</code> events</span>
+    <span class="chip"><strong>{{ decisions | length }}</strong> most recent {{ label('event', 'decision.made') }}</span>
   </div>
 
   {% if decisions %}
@@ -509,7 +509,7 @@
         <div class="node-title">
           <strong>{{ d.debtor_name or d.debtor_id }}</strong>
           {{ strategy_plate(d.strategy) }}
-          <span class="plate plate-quiet">{{ d.action_class | replace('_', ' ') | lower | capitalize }}</span>
+          <span class="plate plate-quiet">{{ label('action', d.action_class) }}</span>
           {% if d.confidence is not none %}
           <span class="chip">{{ (d.confidence * 100) | round(0) }}% conf</span>
           {% endif %}
@@ -518,10 +518,10 @@
       </div>
       <div class="node-reasoning">{{ d.reasoning }}</div>
       {% for r in d.rejected_actions %}
-      <div class="node-rejected">Rejected <strong>{{ r.strategy }}</strong>: {{ r.reason }}</div>
+      <div class="node-rejected">Rejected <strong>{{ label('strategy', r.strategy) }}</strong>: {{ r.reason }}</div>
       {% endfor %}
       <div class="node-meta">
-        <span class="chip">Channel: {{ {'email': 'Email', 'whatsapp': 'WhatsApp', 'sms': 'SMS'}.get(d.channel, d.channel | capitalize) }}</span>
+        <span class="chip">Channel: {{ label('channel', d.channel) }}</span>
         <span class="chip">Lang: {{ d.language | upper }}</span>
         <span class="chip">Tone: {{ d.tone }}</span>
       </div>

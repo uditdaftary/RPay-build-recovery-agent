@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import strategy_plate %}
+{% from "_macros.html" import strategy_plate, label, LABELS %}
 {% block title %}Evaluation benchmark and counterfactual | PayUpPal{% endblock %}
 {% block nav_results %}active{% endblock %}
 {% block nav_operator_key %}{% if operator_key %}?key={{ operator_key }}{% endif %}{% endblock %}
@@ -498,7 +498,7 @@
     <!-- Card 3: WAIT restraint share -->
     <div class="stat-card">
       <div class="stat-card-title">
-        <span>WAIT restraint share</span>
+        <span>{{ label('strategy', 'WAIT') }} restraint share</span>
         <span class="plate plate-quiet">Noise reduction</span>
       </div>
       <div class="stat-card-val">
@@ -570,7 +570,6 @@
 
   {% set all_strategies = ['WAIT', 'RECONCILE', 'REQUEST_PAYMENT', 'OBTAIN_PROMISE', 'RESOLVE_DISPUTE', 'ESCALATE', 'HUMAN_HANDOFF'] %}
   {% set total_evaluated = comparative_metrics.total_evaluated_debtors | default(20) %}
-  {% set strategy_names = {'WAIT': 'Wait / Restrain', 'RECONCILE': 'Reconcile', 'REQUEST_PAYMENT': 'Request Payment', 'OBTAIN_PROMISE': 'Obtain Promise to Pay', 'RESOLVE_DISPUTE': 'Resolve Dispute', 'ESCALATE': 'Escalate', 'HUMAN_HANDOFF': 'Human Handoff'} %}
 
   <div class="strat-list">
     {% for strat in all_strategies %}
@@ -586,7 +585,7 @@
           <!-- Agent bar -->
           <div class="bar-row">
             <span class="bar-label">Agent</span>
-            <div class="bar-track" aria-label="AI Agent {{ strategy_names.get(strat, strat) }}: {{ agent_count }} of {{ total_evaluated }} accounts ({{ agent_pct }}%)">
+            <div class="bar-track" aria-label="AI Agent {{ label('strategy', strat) }}: {{ agent_count }} of {{ total_evaluated }} accounts ({{ agent_pct }}%)">
               <div class="bar-fill-agent" style="transform: scaleX({{ (agent_pct / 100) if total_evaluated > 0 else 0 }});"></div>
             </div>
             <span class="bar-val">{{ agent_count }} <small>({{ agent_pct }}%)</small></span>
@@ -595,7 +594,7 @@
           <!-- Baseline bar -->
           <div class="bar-row">
             <span class="bar-label">Baseline</span>
-            <div class="bar-track" aria-label="Calendar Baseline {{ strategy_names.get(strat, strat) }}: {{ baseline_count }} of {{ total_evaluated }} accounts ({{ baseline_pct }}%)">
+            <div class="bar-track" aria-label="Calendar Baseline {{ label('strategy', strat) }}: {{ baseline_count }} of {{ total_evaluated }} accounts ({{ baseline_pct }}%)">
               <div class="bar-fill-baseline" style="transform: scaleX({{ (baseline_pct / 100) if total_evaluated > 0 else 0 }});"></div>
             </div>
             <span class="bar-val">{{ baseline_count }} <small>({{ baseline_pct }}%)</small></span>
@@ -699,7 +698,7 @@
                 <div class="callout">
                   <div class="draft-meta">
                     <h3 class="details-heading" style="margin: 0;">Drafted outreach copy</h3>
-                    <span class="plate plate-quiet">{{ {'email': 'Email', 'whatsapp': 'WhatsApp', 'sms': 'SMS'}.get(item.drafted_copy_preview.channel, item.drafted_copy_preview.channel | capitalize) }} &bull; {{ item.drafted_copy_preview.language | upper }}</span>
+                    <span class="plate plate-quiet">{{ label('channel', item.drafted_copy_preview.channel) }} &bull; {{ item.drafted_copy_preview.language | upper }}</span>
                   </div>
                   <div class="draft-subject">
                     Subject: {{ item.drafted_copy_preview.subject | default('(No Subject - WhatsApp Template)', true) }}
@@ -708,7 +707,7 @@
                 </div>
                 {% else %}
                 <div class="callout">
-                  <p class="text-muted"><em>Outbound communication suppressed by policy envelope ({% if item.agent_strategy == 'WAIT' %}Zero-touch WAIT restraint{% else %}Defers to human credit specialist{% endif %}).</em></p>
+                  <p class="text-muted"><em>Outbound communication suppressed by policy envelope ({% if item.agent_strategy == 'WAIT' %}Zero-touch {{ label('strategy', 'WAIT') }} restraint{% else %}Defers to human credit specialist{% endif %}).</em></p>
                 </div>
                 {% endif %}
               </div>
@@ -839,8 +838,9 @@
   const copyModal = document.getElementById("copy-modal");
   let modalTriggerElement = null;
 
-  // Display names for channel codes; the same mapping the operator console uses.
-  const CHANNEL_LABELS = { email: "Email", whatsapp: "WhatsApp", sms: "SMS" };
+  // The shared enum display names (see _macros.html). An unlisted value is shown as given.
+  const LABELS = {{ LABELS | tojson }};
+  const labelOf = (kind, value) => (LABELS[kind] || {})[value] || value;
 
   function makePlate(className, svgMarkup, text) {
     const plate = document.createElement("span");
@@ -857,7 +857,7 @@
     const copy = item.drafted_copy_preview;
 
     document.getElementById("modal-debtor-title").innerText = item.debtor_name + ": outreach copy";
-    document.getElementById("modal-debtor-sub").innerText = "Strategy: " + item.agent_strategy + " (" + (item.case_name || item.archetype) + ") • Evaluated decision";
+    document.getElementById("modal-debtor-sub").innerText = "Strategy: " + labelOf("strategy", item.agent_strategy) + " (" + (item.case_name || item.archetype) + ") • Evaluated decision";
     document.getElementById("modal-subject").innerText = copy.subject || "(No Subject - WhatsApp Template)";
     document.getElementById("modal-body").innerText = copy.body || "";
 
@@ -868,7 +868,7 @@
     badgesContainer.appendChild(makePlate(
       "plate-quiet",
       '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>',
-      CHANNEL_LABELS[copy.channel] || copy.channel || "Unknown"
+      labelOf("channel", copy.channel || "Unknown")
     ));
     badgesContainer.appendChild(makePlate(
       "plate-quiet",
