@@ -84,6 +84,8 @@ class LiveBudget:
     visitor_id: str | None
     standin: Callable[..., str]
     offline_reason: str | None = None
+    # False for an operator: every call is costed and logged, nothing is reserved or capped.
+    metered: bool = True
     live_calls: int = 0
     spent_micro_usd: int = 0
 
@@ -102,8 +104,8 @@ def visitor_budget(
 ) -> Generator[LiveBudget, None, None]:
     """Charge every live call made inside this block to `visitor_id`'s budget.
 
-    Outside such a block calls are unbudgeted, which is what the CLI, the ablation and an
-    operator holding the key run under. `offline_reason` starts the block already latched
+    Outside such a block calls are unbudgeted, which is what the CLI and the ablation run
+    under; an operator holding the key runs under `operator_metering`. `offline_reason` starts the block already latched
     offline, for a caller that knows up front no live call may be made; a budget with no
     visitor to charge must be opened that way.
     """
@@ -115,6 +117,27 @@ def visitor_budget(
         yield budget
     finally:
         _live_budget.reset(token)
+
+
+@contextlib.contextmanager
+def operator_metering(standin: Callable[..., str]) -> Generator[LiveBudget, None, None]:
+    """An operator's live run: never capped, never refused for budget, but costed.
+
+    The owner demos with the key and must not be cut off by a visitor having spent the
+    day's cap, so nothing here touches the spend ledger. Each call's cost is still logged,
+    and the run's total on exit, so operator spend is visible rather than unaccounted.
+    """
+    budget = LiveBudget(visitor_id=None, standin=standin, metered=False)
+    token = _live_budget.set(budget)
+    try:
+        yield budget
+    finally:
+        _live_budget.reset(token)
+        logger.info(
+            "operator live run (uncapped): %d live calls, %d micro-USD",
+            budget.live_calls,
+            budget.spent_micro_usd,
+        )
 
 
 def spend_day() -> str:
@@ -141,16 +164,34 @@ def _input_token_bound(prompt: str, system: str | None, response_schema: Any) ->
     return sum(len(part.encode("utf-8")) for part in (prompt, system or "", schema_text))
 
 
-def _actual_cost_micro_usd(model: str, response: Any, reserved: int) -> int:
+def _billed_cost_micro_usd(model: str, response: Any) -> int | None:
+    """The call's cost from its usage metadata, or None when the response carries none."""
     usage = getattr(response, "usage_metadata", None)
     prompt_tokens = getattr(usage, "prompt_token_count", None)
     total_tokens = getattr(usage, "total_token_count", None)
     if not isinstance(prompt_tokens, int) or not isinstance(total_tokens, int):
-        logger.warning("%s returned no usage metadata; charging the full reservation", model)
-        return reserved
+        return None
     # total = prompt + candidates + thoughts + tool-use prompt. Billing everything past the
     # prompt at the output rate can only over-count, never under-count.
     return _cost_micro_usd(model, prompt_tokens, max(total_tokens - prompt_tokens, 0))
+
+
+def _actual_cost_micro_usd(model: str, response: Any, reserved: int) -> int:
+    cost = _billed_cost_micro_usd(model, response)
+    if cost is None:
+        logger.warning("%s returned no usage metadata; charging the full reservation", model)
+        return reserved
+    return cost
+
+
+def _meter(budget: LiveBudget, model: str, response: Any) -> None:
+    """Cost an uncapped (operator) call: logged, never reserved against a cap."""
+    cost = _billed_cost_micro_usd(model, response)
+    if cost is None:
+        logger.warning("operator call to %s returned no usage metadata; its cost is unknown", model)
+        return
+    budget.spent_micro_usd += cost
+    logger.info("operator live call to %s cost %d micro-USD (uncapped)", model, cost)
 
 
 def _settle(budget: LiveBudget, model: str, reservation: tuple[str, int] | None, actual: int) -> None:
@@ -309,6 +350,7 @@ def complete(
             return _standin(budget, budget.offline_reason, prompt, **call_kwargs)
         if not config.GOOGLE_API_KEY:
             return _standin(budget, LIVE_MODEL_NOT_CONFIGURED, prompt, **call_kwargs)
+    if budget is not None and budget.metered:
         if not durable_ledger_available():
             return _standin(budget, BUDGET_LEDGER_UNAVAILABLE, prompt, **call_kwargs)
         # Without an output ceiling there is no worst case to reserve. Thinking tokens count
@@ -323,7 +365,7 @@ def complete(
 
     for index, model in enumerate(chain):
         reservation: tuple[str, int] | None = None
-        if budget is not None:
+        if budget is not None and budget.metered:
             reserved = _cost_micro_usd(model, input_bound, config.LIVE_LLM_MAX_OUTPUT_TOKENS)
             try:
                 reservation_id, refusal = store.reserve_live_spend(
@@ -378,6 +420,8 @@ def complete(
 
         if budget is not None and reservation is not None:
             _settle(budget, model, reservation, _actual_cost_micro_usd(model, response, reservation[1]))
+        elif budget is not None:
+            _meter(budget, model, response)
 
         # An empty body is a failure, not an answer. Every call here passes a
         # response_schema, so no request has "no text" as its correct reply: a blocked

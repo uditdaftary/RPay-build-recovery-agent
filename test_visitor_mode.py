@@ -496,14 +496,23 @@ def test_results_api_offline_run_is_labelled_offline():
         assert field in data
 
 
-def test_an_operator_live_run_is_not_charged_to_a_visitor(monkeypatch, fake_model):
+def test_an_operator_is_never_capped_but_their_spend_is_logged(monkeypatch, fake_model, caplog):
+    # Both caps at zero, and no durable ledger opt-in: a visitor would get nothing live.
     _caps(monkeypatch, visitor=0, daily=0)
+    monkeypatch.delenv("LIVE_LLM_ALLOW_EPHEMERAL_BUDGET")
+    caplog.set_level("INFO", logger="app.llm")
     client = TestClient(app)
     res = client.get("/api/results?live_llm=true", headers={"X-Operator-Key": OPERATOR_KEY})
     data = res.json()
     assert data["live_mode"] == "live"
-    assert len(fake_model.calls) == data["provenance_summary"]["live"] > 0
+    calls = len(fake_model.calls)
+    assert calls == data["provenance_summary"]["live"] > 0
     assert data["is_operator"] is True and data["live_budget_applies"] is False
+    # Logged per call and in total, and never charged to the visitor ledger.
+    assert sum("operator live call" in r.getMessage() for r in caplog.records) == calls
+    total = f"{calls} live calls, {calls * _actual_cost()} micro-USD"
+    assert any(total in r.getMessage() for r in caplog.records)
+    assert store.live_spend("anyone", llm.spend_day()) == (0, 0)
 
 
 def test_redaction_leaves_operator_data_unchanged_in_memory(monkeypatch):

@@ -1351,9 +1351,13 @@ def get_results_data(
 def _live_scope(
     request: Request, viewer: dict[str, object]
 ) -> Callable[[], AbstractContextManager[Any]] | None:
-    """What a live run from this request executes inside. None for an operator: not budgeted."""
+    """What a live run from this request executes inside.
+
+    An operator is metered, never capped: the owner demos with the key and must not be cut
+    off by visitor spend. A visitor is charged to their budget.
+    """
     if viewer["is_operator"]:
-        return None
+        return lambda: llm.operator_metering(_deterministic_mock_llm)
     visitor_id = request.state.visitor_id
     reason = None if visitor_id is not None else llm.VISITOR_IDENTITY_UNAVAILABLE
     return lambda: llm.visitor_budget(visitor_id, _deterministic_mock_llm, offline_reason=reason)
