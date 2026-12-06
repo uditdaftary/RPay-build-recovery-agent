@@ -198,3 +198,24 @@ def test_the_operator_key_meta_tag_is_omitted_for_a_visitor():
     assert operator.find("meta", attrs={"name": "operator-key"})["content"] == "op-key"
     # In the head, where a meta belongs, not the body.
     assert operator.find("head").find("meta", attrs={"name": "operator-key"}) is not None
+
+
+@pytest.mark.parametrize("kill_switch_active", [False, True])
+@pytest.mark.parametrize("is_operator", [False, True])
+def test_the_kill_switch_button_is_never_signal_red_in_markup_or_script(
+    kill_switch_active, is_operator
+):
+    # Signal red is for locked levers and ESCALATE. An idle switch is a control, not a lock.
+    html = templates.get_template("operator.html").render(
+        request=None,
+        queue=[],
+        decisions=[],
+        kill_switch_active=kill_switch_active,
+        is_operator=is_operator,
+        operator_key="op-key" if is_operator else None,
+    )
+    button = BeautifulSoup(html, "html.parser").find(id="toggle-kill-switch")
+    assert "btn-lock" not in button["class"] and "btn-secondary" in button["class"]
+    assert "is-halted" in button["class"] if kill_switch_active else "is-running" in button["class"]
+    # The script rewrites the class on a toggle; it must not bring the red back.
+    assert 'btn.className = "btn btn-actuator btn-lock' not in html

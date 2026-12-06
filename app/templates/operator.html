@@ -312,7 +312,7 @@
       </p>
     </div>
     <div>
-      <button id="toggle-kill-switch" class="btn btn-actuator {% if kill_switch_active %}btn-secondary is-halted{% else %}btn-lock is-running{% endif %}" aria-describedby="kill-switch-desc{% if not is_operator %} readonly-note{% endif %}"{% if not is_operator %} disabled{% endif %}>
+      <button id="toggle-kill-switch" class="btn btn-actuator btn-secondary {% if kill_switch_active %}is-halted{% else %}is-running{% endif %}" aria-describedby="kill-switch-desc{% if not is_operator %} readonly-note{% endif %}"{% if not is_operator %} disabled{% endif %}>
         {% if kill_switch_active %}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
         <span class="btn-text">Deactivate kill switch (resume agents)</span>
@@ -569,7 +569,7 @@
           <span class="btn-text">Deactivate kill switch (resume agents)</span>
         `;
       } else {
-        btn.className = "btn btn-actuator btn-lock is-running";
+        btn.className = "btn btn-actuator btn-secondary is-running";
         btn.innerHTML = `
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"></rect></svg>
           <span class="btn-text">Activate master kill switch (halt agents)</span>
