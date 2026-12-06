@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import strategy_plate, label %}
+{% from "_decision.html" import decision_node %}
 
 {% block title %}Operator console | Human-in-the-loop &amp; kill switch{% endblock %}
 
@@ -201,94 +202,6 @@
 
   .log-head h2 {
     font-size: var(--step-1);
-  }
-
-  .decision-timeline {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    margin: var(--space-5) 0 0 var(--space-2);
-    padding-left: var(--space-6);
-  }
-
-  .decision-timeline::before {
-    content: "";
-    position: absolute;
-    top: var(--space-2);
-    bottom: var(--space-2);
-    left: 4px;
-    width: 2px;
-    background: var(--edge);
-  }
-
-  /* A station is a region of the panel set off by a rule, not a box inside it. */
-  .timeline-node {
-    position: relative;
-    overflow-wrap: anywhere;
-    padding: var(--space-4) 0;
-    border-top: 1px solid var(--hairline);
-  }
-
-  .timeline-marker {
-    position: absolute;
-    top: var(--space-5);
-    left: calc(-1 * var(--space-6) - 2px);
-    width: 12px;
-    height: 12px;
-    background: var(--text-muted);
-    border: 2px solid var(--raised);
-    border-radius: var(--radius-sm);
-  }
-
-  .timeline-marker.is-review {
-    background: var(--route);
-  }
-
-  .timeline-marker.is-sent {
-    background: var(--settled);
-  }
-
-  .node-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--space-3);
-    margin-bottom: var(--space-2);
-  }
-
-  .node-title {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .node-time {
-    color: var(--text-muted);
-    font-size: var(--step-label);
-    white-space: nowrap;
-  }
-
-  .node-reasoning {
-    margin-bottom: var(--space-2);
-    padding: var(--space-3);
-    font-size: var(--step-dense);
-    background: var(--ground-deep);
-    border-radius: var(--radius);
-  }
-
-  .node-rejected {
-    margin-top: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--step-dense);
-  }
-
-  .node-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin-top: var(--space-3);
   }
 
   .log-empty {
@@ -526,29 +439,7 @@
   {% if decisions %}
   <div class="decision-timeline">
     {% for d in decisions %}
-    <div class="timeline-node">
-      <div class="timeline-marker{% if d.strategy == 'WAIT' %}{% elif d.review_required %} is-review{% else %} is-sent{% endif %}" aria-hidden="true"></div>
-      <div class="node-head">
-        <div class="node-title">
-          <strong>{{ d.debtor_name or d.debtor_id }}</strong>
-          {{ strategy_plate(d.strategy) }}
-          <span class="plate plate-quiet">{{ label('action', d.action_class) }}</span>
-          {% if d.confidence is not none %}
-          <span class="chip">{{ (d.confidence * 100) | round(0) }}% conf</span>
-          {% endif %}
-        </div>
-        <span class="node-time tabular" title="{{ d.ts }}">{{ d.ts[:16] | replace("T", " ") }} UTC</span>
-      </div>
-      <div class="node-reasoning">{{ d.reasoning | plain_enums }}</div>
-      {% for r in d.rejected_actions %}
-      <div class="node-rejected">Rejected <strong>{{ label('strategy', r.strategy) }}</strong>: {{ r.reason | plain_enums }}</div>
-      {% endfor %}
-      <div class="node-meta">
-        <span class="chip">Channel: {{ label('channel', d.channel) }}</span>
-        <span class="chip">Language: {{ label('language', d.language) }}</span>
-        <span class="chip">Tone: {{ label('tone', d.tone) }}</span>
-      </div>
-    </div>
+    {{ decision_node(d) }}
     {% endfor %}
   </div>
   {% else %}
