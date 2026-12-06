@@ -153,7 +153,10 @@ class TestUIResponsivenessAndReactiveness(unittest.TestCase):
         matrix_table = soup.find(class_="matrix-table")
         self.assertIsNotNone(matrix_table, ".matrix-table missing")
         table_container = matrix_table.parent
-        self.assertIn("overflow-x", str(table_container.get("style", "")), "Matrix table must be wrapped in overflow-x: auto")
+        # The wrapper scrolls sideways instead of the page; components.css owns the rule.
+        self.assertIn("table-wrap", table_container.get("class", []), "Matrix table must sit in .table-wrap")
+        components = (pathlib.Path(__file__).parent / "app" / "static" / "css" / "components.css").read_text(encoding="utf-8")
+        self.assertRegex(components, r"\.table-wrap\s*\{[^}]*overflow-x:\s*auto")
 
         main_rows = soup.find_all(class_="matrix-row-main")
         detail_rows = soup.find_all(class_="matrix-row-details")

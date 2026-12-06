@@ -59,6 +59,13 @@ class TestDesignRules(unittest.TestCase):
             for dash in ("\u2014", "\u2013", "&mdash;", "&ndash;"):
                 self.assertNotIn(dash, text, f"{path.name} contains a dash")
 
+    def test_no_page_or_script_writes_an_inline_style(self):
+        # A rule written inline cannot be themed, overridden or reviewed in one place; the
+        # results page alone had twenty-one before they became classes.
+        attribute = re.compile(r"""\sstyle\s*=\s*["']""")
+        for path in TEMPLATES + SCRIPTS:
+            self.assertIsNone(attribute.search(read(path)), f"{path.name} has an inline style")
+
     def test_signal_red_stays_with_escalate_and_the_locked_state(self):
         """Signal red marks ESCALATE and locked levers only (see tokens.css)."""
         users = {
