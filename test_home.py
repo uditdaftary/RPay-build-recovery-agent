@@ -248,6 +248,19 @@ def test_a_locked_levers_state_lists_each_guardrail_once(page, context):
     assert not any("," in ground["label"] for ground in escalate["grounds"])
 
 
+def test_the_story_stage_is_inert_and_its_text_stays_available(page):
+    stage = page.select_one(".story__stage")
+    assert stage.has_attr("inert")
+    assert not stage.select("a, button, input, [tabindex]"), "an inert stage must hold nothing focusable"
+    # The inline panels carry the same case file for assistive technology, so CSS must clip
+    # them on wide screens rather than remove them.
+    css = (STATIC / "css" / "home.css").read_text(encoding="utf-8")
+    hidden_rule = re.search(r"\.step\s*>\s*\.step__panel\s*\{[^}]*\}", css).group(0)
+    assert "display: none" not in hidden_rule and "clip:" in hidden_rule
+    panels = page.select(".step__panel")
+    assert len(panels) == 4 and all(panel.get_text(strip=True) for panel in panels)
+
+
 def test_both_calls_to_action_go_where_the_brief_says(page):
     hero = page.select_one("section.hero")
     assert hero.find("a", href="/demo", string="Run the demo")

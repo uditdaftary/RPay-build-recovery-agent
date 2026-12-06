@@ -174,7 +174,7 @@ Permitted by the frame. Press to pull the lever.
 <ol class="case__route">
   <li>Debtor</li>
   <li>{{ strategy_plate(decision.strategy) }}</li>
-  <li>{% if resolution_href %}<a href="{{ resolution_href }}">Resolution page</a>{% else %}Resolution page{% endif %}</li>
+  <li>Resolution page</li>
 </ol>
 <p class="case__note">{{ label('channel', decision.channel) }} to {{ debtor.name }}, {{ decision.tone }} tone. Written to the audit log with the alternatives it rejected.</p>
 {%- endif -%}
@@ -216,7 +216,8 @@ Permitted by the frame. Press to pull the lever.
         </li>
       </ol>
 
-      <div class="story__stage" aria-hidden="true">
+      {# Inert: the stage repeats what the inline panels say, so it is for sighted wide screens only. #}
+      <div class="story__stage" inert>
         <div class="case case--stage">
           {% for n in (1, 2, 3, 4) %}<div class="case__panel" data-panel="{{ n }}">{{ panel(n) }}</div>{% endfor %}
         </div>

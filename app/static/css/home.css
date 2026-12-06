@@ -592,10 +592,18 @@
   max-width: 46ch;
 }
 
-/* Inline panels are for narrow screens; the stage replaces them on wide ones. */
-.step__panel {
-  display: none;
-  margin-top: var(--space-4);
+/* Inline panels carry the case file in the reading order. On wide screens the sticky stage
+   shows it to sighted visitors and is inert, so these stay for assistive technology, clipped
+   rather than removed (display: none would take the reasoning and the locks out of the page
+   for a screen reader). On narrow screens they are the visible case file. */
+.step > .step__panel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .story__stage {
@@ -750,8 +758,14 @@
     display: none;
   }
 
-  .step__panel {
-    display: block;
+  .step > .step__panel {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: var(--space-4) 0 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
   }
 
   .step {
