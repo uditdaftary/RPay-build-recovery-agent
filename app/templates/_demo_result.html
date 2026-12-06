@@ -1,0 +1,73 @@
+{#
+  The three panels of the guided demo that depend on the decision: the decision, the message
+  drafted from it and the row it wrote to the log. The /demo page renders them for the first
+  paint and /api/demo/decision renders the same macros for a live run, so a live answer and a
+  stand-in answer are shown in exactly the same shape.
+
+  Every panel names who made the decision. A live answer and a stand-in answer are never
+  shown under one label. `r` is the dict built by `_demo_run_view` in server.py.
+  No headings in here: the page that includes it owns the outline.
+#}
+{% from "_macros.html" import strategy_plate, label %}
+{% from "_decision.html" import decision_node %}
+
+{% macro provenance(p, lead) %}
+<p class="provenance" data-kind="{{ p.kind }}">
+  <span class="provenance__lead">{{ lead }}</span>
+  <span class="plate {{ {'live': 'plate-route', 'offline': 'plate-quiet', 'failed': 'plate-lock'}[p.kind] }}">{{ p.label }}</span>
+</p>
+{% endmacro %}
+
+{% macro decision_panel(r) %}
+{{ provenance(r.provenance, 'Decided by') }}
+<p class="provenance__detail">{{ r.provenance.detail }}</p>
+<div class="callout callout-route decision-card">
+  <div class="decision-card__head">
+    {{ strategy_plate(r.decision.strategy) }}
+    <span class="plate plate-quiet">{{ label('action', r.decision.action_class) }}</span>
+    <span class="chip"><strong>{{ (r.decision.confidence * 100) | round(0) | int }}%</strong> confidence</span>
+    {% if r.decision.review_required %}<span class="chip">Held for human review</span>{% endif %}
+  </div>
+  <dl class="facts">
+    <div><dt>Ask</dt><dd>{{ r.decision.ask_display }}</dd></div>
+    <div><dt>Channel</dt><dd>{{ label('channel', r.decision.channel) }}</dd></div>
+    <div><dt>Language</dt><dd>{{ label('language', r.decision.language) }}</dd></div>
+    <div><dt>Tone</dt><dd>{{ label('tone', r.decision.tone) }}</dd></div>
+  </dl>
+  <p class="decision-card__reasoning">{{ r.decision.reasoning | plain_enums }}</p>
+  {% if r.decision.rejected_actions %}
+  <ul class="rejected-list" aria-label="Alternatives the agent rejected">
+    {% for rejected in r.decision.rejected_actions %}
+    <li>Rejected <strong>{{ label('strategy', rejected.strategy) }}</strong>: {{ rejected.reason | plain_enums }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro message_panel(r) %}
+{{ provenance(r.provenance, 'Drafted from the decision made by') }}
+{% if r.message %}
+<dl class="facts">
+  <div><dt>Channel</dt><dd>{{ label('channel', r.message.channel) }}</dd></div>
+  <div><dt>Language</dt><dd>{{ label('language', r.message.language) }}</dd></div>
+  <div><dt>Tone</dt><dd>{{ label('tone', r.message.tone) }}</dd></div>
+  <div><dt>Statutory notice</dt><dd>{{ 'Yes' if r.message.is_statutory else 'No' }}</dd></div>
+  <div><dt>Anti-dark-pattern filter</dt><dd>{{ 'Clean' if r.message.dark_pattern_clean else 'Rewritten by the filter' }}</dd></div>
+</dl>
+<p class="message-subject"><span class="message-subject__label">Subject</span> {{ r.message.subject }}</p>
+<pre class="pre-block" tabindex="0" aria-label="Drafted message body">{{ r.message.body }}</pre>
+{% else %}
+<div class="state">
+  <p class="state-title">No message for this decision</p>
+  <p>{{ label('strategy', r.decision.strategy) }} contacts nobody, so nothing is drafted and the debtor receives nothing.</p>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro log_panel(r) %}
+{{ provenance(r.provenance, 'Logged for the decision made by') }}
+<div class="decision-timeline">
+  {{ decision_node(r.log_row) }}
+</div>
+{% endmacro %}

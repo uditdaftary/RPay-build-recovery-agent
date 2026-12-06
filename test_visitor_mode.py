@@ -110,6 +110,8 @@ PUBLIC_POSTS = {
     "/api/razorpay/webhook",  # signature-verified webhook
     "/api/promise",  # debtor door
     "/api/dispute",  # debtor door
+    "/api/demo/decision",  # guided demo; model spend goes through the visitor budget
+    "/demo/enter",  # guided demo; sets a UX cookie and redirects to a fixed page
 }
 
 

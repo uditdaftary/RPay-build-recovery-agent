@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% from "_macros.html" import strategy_plate, state_plate, label %}
+{% import "_demo_result.html" as result %}
+
+{% block title %}Guided demo | PayUpPal{% endblock %}
+
+{% block nav_demo %}active{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <h1>Guided demo</h1>
+  <p class="lede">One debtor, taken from an overdue invoice to a logged decision. Each step shows output from the running code on a synthetic seeded ledger. None of it is a recording.</p>
+  {% if next_path %}
+  <p class="note">You were sent here from <code>{{ next_path }}</code>. Finish the six steps and you will land there.</p>
+  {% endif %}
+  <noscript><p class="note">The steps are stacked below instead of shown one at a time. Asking the live model needs JavaScript, so the decision shown is the offline stand-in's.</p></noscript>
+</header>
+
+{% if not case %}
+<div class="panel state state-error" role="alert">
+  <p class="state-title">The seeded ledger is missing</p>
+  <p>The demo reads its debtor from <code>data/ledger.json</code> and could not find it.</p>
+</div>
+{% else %}
+<div id="demo" class="demo" data-live-available="{{ 'true' if live_available else 'false' }}" data-decision-url="/api/demo/decision">
+
+  <ol class="demo-track" aria-label="Progress through the demo">
+    <li class="demo-track__stop" data-stop="1"><span class="demo-track__n">1</span><span class="demo-track__label">Debtor</span></li>
+    <li class="demo-track__stop" data-stop="2"><span class="demo-track__n">2</span><span class="demo-track__label">Decision</span></li>
+    <li class="demo-track__stop" data-stop="3"><span class="demo-track__n">3</span><span class="demo-track__label">Message</span></li>
+    <li class="demo-track__stop" data-stop="4"><span class="demo-track__n">4</span><span class="demo-track__label">Debtor's page</span></li>
+    <li class="demo-track__stop" data-stop="5"><span class="demo-track__n">5</span><span class="demo-track__label">Decision log</span></li>
+    <li class="demo-track__stop" data-stop="6"><span class="demo-track__n">6</span><span class="demo-track__label">Calendar against agent</span></li>
+  </ol>
+
+  <section id="step-1" class="demo-step panel" data-step="1" aria-labelledby="step-1-title">
+    <h2 id="step-1-title" tabindex="-1">Step 1 of 6: the debtor and their overdue invoices</h2>
+    <p>{{ case.debtor.name }} owes {{ case.merchant.name }} on {{ case.invoices | length }} invoices. Below is everything the agent is allowed to see about the debtor. The ledger also holds hidden payment behaviour, which the agent never receives.</p>
+
+    <div class="demo-columns">
+      <div>
+        <h3 class="part-title">Debtor</h3>
+        <dl class="facts facts--stacked">
+          <div><dt>Name</dt><dd>{{ case.debtor.name }} <span class="plate plate-brass">{{ case.debtor.debtor_id }}</span></dd></div>
+          <div><dt>Customer since</dt><dd>{{ case.debtor.relationship_since }}</dd></div>
+          <div><dt>Trailing 12 month value</dt><dd>₹{{ case.value_display }}</dd></div>
+          <div><dt>Promises kept</dt><dd>{% if case.debtor.promises_made %}{{ case.debtor.promises_kept }} of {{ case.debtor.promises_made }}{% else %}No promises on record{% endif %}</dd></div>
+          <div><dt>Prior disputes</dt><dd>{{ case.debtor.prior_disputes }}</dd></div>
+          <div><dt>Average days late</dt><dd>{{ case.debtor.avg_days_late }}</dd></div>
+          <div><dt>Preferred channel</dt><dd>{{ label('channel', case.debtor.preferred_channel) }}, in {{ label('language', case.debtor.language) }}</dd></div>
+        </dl>
+      </div>
+      <div>
+        <h3 class="part-title">Supplier</h3>
+        <dl class="facts facts--stacked">
+          <div><dt>Name</dt><dd>{{ case.merchant.name }}</dd></div>
+          <div><dt>Udyam registration</dt><dd>{{ 'Registered' if case.merchant.udyam_registered else 'Not registered' }}, {{ case.merchant.udyam_category }}, {{ case.merchant.udyam_activity }}</dd></div>
+          <div><dt>Statutory interest route</dt><dd>{{ 'Open' if envelope.msme_eligible else 'Not available' }}</dd></div>
+          <div><dt>Why</dt><dd>{{ envelope.msme_reason | plain_enums | sentence_case }}</dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <div class="table-wrap" role="region" aria-label="The debtor's open invoices" tabindex="0">
+      <table class="table">
+        <thead>
+          <tr>
+            <th scope="col">Invoice</th>
+            <th scope="col">State</th>
+            <th scope="col" class="num">Days overdue</th>
+            <th scope="col" class="num">Invoice amount</th>
+            <th scope="col" class="num">Still collectible</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for invoice in case.invoice_rows %}
+          <tr>
+            <td><span class="plate plate-brass">{{ invoice.invoice_id }}</span></td>
+            <td>{{ state_plate(invoice.state) }}</td>
+            <td class="num">{{ invoice.days_overdue }}</td>
+            <td class="num">₹{{ invoice.amount_display }}</td>
+            <td class="num"><strong>₹{{ invoice.balance_display }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="step-2" class="demo-step panel" data-step="2" aria-labelledby="step-2-title">
+    <h2 id="step-2-title" tabindex="-1">Step 2 of 6: the policy envelope, then the decision</h2>
+    <p>Before any model is asked, deterministic rules lock the strategies the agent may not choose. Each lock states its reason. The model chooses only among what is left.</p>
+
+    <h3 class="part-title">What the envelope locks</h3>
+    <p class="part-note">{{ envelope.locked }} of {{ envelope.levers | length }} strategies are locked for this debtor.</p>
+    <ul class="levers">
+      {% for lever in envelope.levers %}
+      <li class="lever{% if lever.locked %} lever--locked{% endif %}">
+        {{ strategy_plate(lever.strategy) }}
+        <span class="plate {{ 'plate-signal' if lever.locked else 'plate-quiet' }}">{{ 'Locked' if lever.locked else 'Open' }}</span>
+        <span class="lever__reason">{% if lever.locked %}{{ lever.reason | plain_enums | sentence_case }}{% else %}Available to the agent.{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+
+    <h3 class="part-title">What the agent chose</h3>
+    <p id="decision-intro" class="part-note">
+      {% if live_available %}
+      Live Gemini is on for this visit. When this step opens it is asked to decide, charged to your live budget. Until it answers, the panels show the offline stand-in's decision, labelled as such.
+      {% else %}
+      Live Gemini is off for this visit, so the offline stand-in decides.
+      {% endif %}
+    </p>
+    <div id="slot-decision" class="slot" data-slot="decision">{{ result.decision_panel(run) }}</div>
+  </section>
+
+  <section id="step-3" class="demo-step panel" data-step="3" aria-labelledby="step-3-title">
+    <h2 id="step-3-title" tabindex="-1">Step 3 of 6: the drafted message</h2>
+    <p>The decision becomes copy. The anti-dark-pattern filter checks it before anything could be sent. Nothing is sent from this demo.</p>
+    <div id="slot-message" class="slot" data-slot="message">{{ result.message_panel(run) }}</div>
+  </section>
+
+  <section id="step-4" class="demo-step panel" data-step="4" aria-labelledby="step-4-title">
+    <h2 id="step-4-title" tabindex="-1">Step 4 of 6: the debtor's page</h2>
+    <p>The message links to this page. The debtor has three doors: pay now, promise a date, or raise a dispute. This is the live resolution page for the debtor's oldest overdue invoice, not a screenshot.</p>
+    {% if writes_off %}
+    <p class="note">Write actions are off in this demo. You can press the doors, and the page says so instead of changing anything.</p>
+    {% endif %}
+    {% if run.resolution_token %}
+    <div class="frame">
+      <iframe id="resolution-frame" class="frame__view" title="The debtor's resolution page with its pay, promise and dispute doors" src="/r/{{ run.resolution_token }}" loading="lazy"></iframe>
+    </div>
+    <p class="part-note"><a id="resolution-link" href="/r/{{ run.resolution_token }}" target="_blank" rel="noopener noreferrer">Open this page in its own tab<span class="sr-only"> (opens in a new tab)</span></a></p>
+    {% else %}
+    <div class="state">
+      <p class="state-title">No page to show</p>
+      <p>Nothing on this debtor's invoices is still collectible.</p>
+    </div>
+    {% endif %}
+  </section>
+
+  <section id="step-5" class="demo-step panel" data-step="5" aria-labelledby="step-5-title">
+    <h2 id="step-5-title" tabindex="-1">Step 5 of 6: the decision log</h2>
+    <p>Every decision is appended to the audit log with its reasoning and each alternative it rejected. Below is the row this demo run wrote, drawn the way the operator console draws its log. The demo writes to a scratch log, so this row is not in the console's log.</p>
+    <div id="slot-log" class="slot" data-slot="log">{{ result.log_panel(run) }}</div>
+  </section>
+
+  <section id="step-6" class="demo-step panel" data-step="6" aria-labelledby="step-6-title">
+    <h2 id="step-6-title" tabindex="-1">Step 6 of 6: calendar against agent</h2>
+    <p>A calendar baseline sends the same escalation on a fixed schedule. The agent decides per debtor. Same seeded ledger, {{ comparison.total }} debtors, seed {{ comparison.seed }}, as of {{ comparison.as_of }}. This table always uses the offline stand-in so anyone can reproduce it. A live decision in step 2 does not change it.</p>
+
+    <ul class="tally" aria-label="Decisions by strategy">
+      <li class="tally__row"><span class="tally__who">Calendar</span>
+        {% for strategy, count in comparison.calendar_tally %}<span class="tally__item">{{ strategy_plate(strategy) }} <strong>{{ count }}</strong></span>{% endfor %}
+      </li>
+      <li class="tally__row"><span class="tally__who">Agent</span>
+        {% for strategy, count in comparison.agent_tally %}<span class="tally__item">{{ strategy_plate(strategy) }} <strong>{{ count }}</strong></span>{% endfor %}
+      </li>
+    </ul>
+
+    <div class="table-wrap" role="region" aria-label="Calendar and agent decision for each debtor" tabindex="0">
+      <table class="table">
+        <thead>
+          <tr>
+            <th scope="col">Debtor</th>
+            <th scope="col">Calendar</th>
+            <th scope="col">Agent</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in comparison.rows %}
+          <tr{% if row.debtor_id == case.debtor.debtor_id %} class="is-demo-debtor" aria-label="{{ row.debtor_name }}, the debtor from this demo"{% endif %}>
+            <td>{{ row.debtor_name }} <span class="plate plate-brass">{{ row.debtor_id }}</span>{% if row.debtor_id == case.debtor.debtor_id %} <span class="chip">This demo</span>{% endif %}</td>
+            <td>{{ strategy_plate(row.calendar) }}</td>
+            <td>{{ strategy_plate(row.agent) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <form class="enter" method="post" action="/demo/enter{% if next_path %}?next={{ next_path | urlencode }}{% endif %}">
+      <p>The app has the invoice list, the operator console (read only without a key) and the full results.</p>
+      <button type="submit" class="btn btn-primary btn-lg">Enter the app</button>
+    </form>
+  </section>
+
+  <nav id="demo-controls" class="demo-controls" aria-label="Demo steps" hidden>
+    <button type="button" id="demo-back" class="btn btn-secondary">Back</button>
+    <p id="demo-position" class="demo-controls__position" aria-live="polite">Step 1 of 6</p>
+    <button type="button" id="demo-next" class="btn btn-primary">Next</button>
+  </nav>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% include "_anime.html" %}
+<script defer src="/static/js/demo.js"></script>
+{% endblock %}

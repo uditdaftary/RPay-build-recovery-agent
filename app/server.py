@@ -32,9 +32,9 @@ from typing import Any
 from urllib.parse import quote
 
 import razorpay
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
@@ -1513,7 +1513,14 @@ def plain_enums(text: object) -> str:
     return pattern.sub(replace, value)
 
 
+def sentence_case(text: object) -> str:
+    """The text with its first letter capitalised and the rest left alone (MSMED stays MSMED)."""
+    value = "" if text is None else str(text)
+    return value[:1].upper() + value[1:]
+
+
 templates.env.filters["plain_enums"] = plain_enums
+templates.env.filters["sentence_case"] = sentence_case
 
 
 # ---------------------------------------------------------------------------
@@ -1575,3 +1582,155 @@ def app_home(request: Request) -> HTMLResponse:
             "writes_off": _doors_refuse_visitor(request),
         },
     )
+
+
+# ---------------------------------------------------------------------------
+# Guided demo
+# ---------------------------------------------------------------------------
+
+# Set when a visitor finishes the demo. A UX gate and nothing more: the cookie is unsigned,
+# anyone can set it by hand, and nothing behind it is secret. It exists so a visitor meets the
+# explanation before the console. Every route that changes state still checks its own access
+# (verify_operator_auth, the sandbox), so forging this cookie opens no door.
+DEMO_DONE_COOKIE = "payuppal_demo_done"
+DEMO_DONE_MAX_AGE = 60 * 60 * 24 * 30
+
+# The pages the demo gate guards. They are also the only places `next` may point: matched
+# exactly, so a scheme, a host, a protocol-relative "//" or a backslash can never get through.
+GATED_PAGES = ("/app", "/operator", "/results")
+DEFAULT_AFTER_DEMO = "/app"
+
+
+def _gated_destination(raw: str | None) -> str:
+    """Where to go after the demo: `raw` if it is one of the gated pages, else the app home."""
+    return raw if raw is not None and raw in GATED_PAGES else DEFAULT_AFTER_DEMO
+
+
+def _demo_case_view(case: demo.DemoCase) -> dict[str, Any]:
+    """The debtor, supplier and invoices as the page shows them. Agent view only."""
+    debtor = case.debtor_view
+    return {
+        "debtor": debtor,
+        "merchant": case.merchant,
+        "value_display": format_inr(debtor["trailing_12m_value_paise"]),
+        "invoices": case.invoices,
+        "invoice_rows": [
+            {
+                "invoice_id": invoice["invoice_id"],
+                "state": invoice["state"],
+                "days_overdue": invoice["days_overdue"],
+                "amount_display": format_inr(invoice["amount_paise"]),
+                "balance_display": format_inr(_balance_paise(invoice)),
+            }
+            for invoice in case.invoices
+        ],
+    }
+
+
+def _demo_run_view(case: demo.DemoCase, run: demo.DemoRun, *, redact: bool) -> dict[str, Any]:
+    """What _demo_result.html renders for one run: the decision, message, log row and label.
+
+    Run through the same contact redaction the operator console applies to a visitor. The
+    demo resolves no contact details, so it changes nothing today; it is here so that a
+    future change which does cannot leak one onto a public page.
+    """
+    decision = run.decision.model_dump(mode="json")
+    ask = run.decision.ask_amount_paise
+    decision["ask_display"] = f"₹{format_inr(ask)}" if ask else "No amount asked"
+    token = demo.resolution_token(case, run.decision)
+    view = {
+        "decision": decision,
+        "message": demo.message_view(run.message),
+        "log_row": run.log_row,
+        "provenance": demo.provenance(run.decision),
+        # Only a page that exists: the link is built by the engine, the token must resolve here.
+        "resolution_token": token if token and _lookup_invoice(token) is not None else None,
+    }
+    return contacts.redact_contacts(view) if redact else view
+
+
+@app.get("/demo", response_class=HTMLResponse)
+def demo_page(
+    request: Request, next_path: str | None = Query(default=None, alias="next")
+) -> HTMLResponse:
+    """The guided demo. Server-rendered end to end; demo.js only steps through it.
+
+    The first paint runs the offline stand-in, which costs no model budget, so a crawler or a
+    page load never spends anything. A live decision is asked for by the page's script when
+    step 2 opens, through /api/demo/decision.
+    """
+    viewer = _viewer_fields(request)
+    case = demo.load_case()
+    context: dict[str, Any] = {
+        "case": None,
+        # Only a destination the gate would have sent here from; anything else is dropped.
+        "next_path": next_path if next_path in GATED_PAGES else None,
+        "live_available": bool(viewer["live_available"]),
+        "writes_off": _doors_refuse_visitor(request),
+    }
+    if case is not None:
+        run = demo.run(case, demo.standin_scope)
+        context.update(
+            case=_demo_case_view(case),
+            envelope=demo.envelope_view(case),
+            run=_demo_run_view(case, run, redact=not viewer["is_operator"]),
+            comparison=demo.comparison(),
+        )
+    return templates.TemplateResponse(request, "demo.html", context)
+
+
+@app.post("/api/demo/decision")
+def demo_decision(request: Request) -> JSONResponse:
+    """Ask for the demo debtor's decision through the visitor's live budget.
+
+    The same model path as /results?live_llm=true: `_live_scope` charges a visitor's budget
+    and the day's cap, and falls back to the offline stand-in, labelled, when either is spent.
+    It decides and drafts and nothing else. No pipeline run, no review-queue entry, no send,
+    and the audit rows go to a scratch log, so a visitor can repeat it without touching shared
+    state. Returns server-rendered panels so a live answer has exactly the shape of the first
+    paint.
+    """
+    case = demo.load_case()
+    if case is None:
+        return JSONResponse({"error": "the seeded ledger is missing"}, status_code=503)
+    viewer = _viewer_fields(request)
+    try:
+        run = demo.run(case, _live_scope(request, viewer))
+    except Exception:
+        logger.exception("the demo decision failed")
+        return JSONResponse({"error": "the demo decision could not be made"}, status_code=500)
+    view = _demo_run_view(case, run, redact=not viewer["is_operator"])
+    panels = templates.env.get_template("_demo_result.html").module
+    # Read after the run, so the figure reflects what this request spent.
+    after = _viewer_fields(request)
+    token = view["resolution_token"]
+    return JSONResponse(
+        {
+            "kind": view["provenance"]["kind"],
+            "decision_html": str(panels.decision_panel(view)),
+            "message_html": str(panels.message_panel(view)),
+            "log_html": str(panels.log_panel(view)),
+            "resolution_path": f"/r/{token}" if token else None,
+            "remaining_usd": after["remaining_usd"],
+            "live_available": after["live_available"],
+        }
+    )
+
+
+@app.post("/demo/enter")
+def demo_enter(request: Request) -> RedirectResponse:
+    """The demo's last step: remember it was finished and go where the visitor was headed."""
+    response = RedirectResponse(
+        _gated_destination(request.query_params.get("next")), status_code=303
+    )
+    response.set_cookie(
+        DEMO_DONE_COOKIE,
+        "1",
+        max_age=DEMO_DONE_MAX_AGE,
+        samesite="lax",
+        path="/",
+        httponly=True,
+        # Like the visitor cookie: Secure only over https, or a local http run never keeps it.
+        secure=_is_https(request),
+    )
+    return response

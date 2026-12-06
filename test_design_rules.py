@@ -90,7 +90,7 @@ class TestDesignRules(unittest.TestCase):
         fail to load, so a no-motion stand-in has to be installed first."""
         partial = read(APP / "templates" / "_anime.html")
         self.assertIn("window.PayUpMotion =", partial.split("/static/js/motion.js")[0])
-        for page in ("operator.html", "results.html"):
+        for page in ("operator.html", "results.html", "demo.html"):
             self.assertIn('{% include "_anime.html" %}', read(APP / "templates" / page))
 
     def test_heading_levels_never_skip_a_level_going_down(self):

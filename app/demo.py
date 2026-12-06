@@ -55,7 +55,7 @@ ModelScope = Callable[[], AbstractContextManager[Any]]
 # Why a decision did not come from the live model, as a sentence for a visitor. The keys are
 # the constants in app.llm and app.strategist; an unlisted reason is shown as given.
 OFFLINE_REASONS: dict[str, str] = {
-    llm.OFFLINE_EVALUATOR: "The offline stand-in answered. It is a fixed rule set that imitates the model's output format.",
+    llm.OFFLINE_EVALUATOR: "The offline stand-in answered. It is a fixed rule set that imitates the model's output format, not a model.",
     llm.LIVE_MODEL_NOT_CONFIGURED: "No Gemini key is configured on this server, so the offline stand-in answered.",
     llm.BUDGET_LEDGER_UNAVAILABLE: "The live spend ledger is unavailable, so no live call was made and the offline stand-in answered.",
     llm.VISITOR_IDENTITY_UNAVAILABLE: "This visit could not be identified, so no live budget could be charged and the offline stand-in answered.",
@@ -221,6 +221,12 @@ def message_view(message: DraftedMessage | None) -> dict[str, Any] | None:
     return view
 
 
+def _tally(distribution: dict[str, int]) -> list[tuple[str, int]]:
+    """Strategy counts, most used first, ties in strategy order."""
+    order = {s.value: i for i, s in enumerate(Strategy)}
+    return sorted(distribution.items(), key=lambda item: (-item[1], order.get(item[0], len(order))))
+
+
 def comparison() -> dict[str, Any]:
     """Calendar baseline against the agent for every debtor in the published run.
 
@@ -246,5 +252,7 @@ def comparison() -> dict[str, Any]:
         "as_of": result.as_of,
         "calendar_distribution": metrics["baseline_distribution"],
         "agent_distribution": metrics["agent_distribution"],
+        "calendar_tally": _tally(metrics["baseline_distribution"]),
+        "agent_tally": _tally(metrics["agent_distribution"]),
         "total": metrics["total_evaluated_debtors"],
     }
