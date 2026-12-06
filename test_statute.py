@@ -39,6 +39,18 @@ from app.statute import (
 
 
 class TestStatuteAndDisputes(unittest.TestCase):
+    def _operator_client(self, client):  # type: ignore[no-untyped-def]
+        """As the operator, so the INVOICES edits below reach what the dispute door reads.
+
+        A request without the key is a visitor, whose writes and reads use their own
+        sandbox over the seeded ledger; the status resets here would never reach it.
+        """
+        from unittest.mock import patch
+
+        self.enterContext(patch.dict("os.environ", {"OPERATOR_API_KEY": "statute-op-key"}))
+        client.headers["X-Operator-Key"] = "statute-op-key"
+        return client
+
     def setUp(self) -> None:
         self._invoices_backup = copy.deepcopy(INVOICES)
 
@@ -531,7 +543,7 @@ class TestStatuteAndDisputes(unittest.TestCase):
         from app.config import business_today
         from app.server import INVOICES, app
 
-        client = TestClient(app)
+        client = self._operator_client(TestClient(app))
         test_token = next(iter(INVOICES.keys()))
 
         # Test objection within 15 days of delivery -> clock suspended
@@ -564,7 +576,7 @@ class TestStatuteAndDisputes(unittest.TestCase):
         from app.config import business_today
         from app.server import INVOICES, app
 
-        client = TestClient(app)
+        client = self._operator_client(TestClient(app))
         test_token = next(iter(INVOICES.keys()))
 
         # 1. Fallback to invoice_date (within 15 days) -> clock suspended
