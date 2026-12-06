@@ -114,6 +114,12 @@ CREATE TABLE IF NOT EXISTS sandbox_events (
     payload    jsonb NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sandbox_events_sandbox_idx ON sandbox_events (sandbox_id, id);
+
+-- What the weekly prune deletes by.
+CREATE INDEX IF NOT EXISTS sandbox_invoice_state_touched_idx ON sandbox_invoice_state (touched_at);
+CREATE INDEX IF NOT EXISTS sandbox_orders_created_idx ON sandbox_orders (created_at);
+CREATE INDEX IF NOT EXISTS sandbox_payments_created_idx ON sandbox_payments (created_at);
+CREATE INDEX IF NOT EXISTS sandbox_events_created_idx ON sandbox_events (created_at);
 """
 
 _pool_lock = threading.Lock()
@@ -630,7 +636,12 @@ def _maybe_prune_sandboxes() -> None:
     if _last_sandbox_prune is not None and now - _last_sandbox_prune < _SANDBOX_PRUNE_INTERVAL_SECONDS:
         return
     _last_sandbox_prune = now
-    prune_sandboxes()
+    try:
+        prune_sandboxes()
+    except Exception:
+        # Soft on purpose: pruning is housekeeping riding on a visitor's write, and that
+        # write should not fail because of it. The next interval retries.
+        logger.warning("sandbox prune failed; retrying next interval", exc_info=True)
 
 
 def load_sandbox_invoices(sandbox_id: str) -> dict[str, dict[str, Any]]:

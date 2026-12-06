@@ -363,3 +363,16 @@ def test_a_freshly_booted_host_still_prunes(monkeypatch: pytest.MonkeyPatch) -> 
     store._maybe_prune_sandboxes()
     assert calls == [1]
     store.reset_sandboxes_for_tests()
+
+
+def test_a_failed_prune_does_not_fail_the_write(monkeypatch: pytest.MonkeyPatch) -> None:
+    store.reset_sandboxes_for_tests()
+
+    def broken() -> None:
+        raise RuntimeError("prune failed")
+
+    monkeypatch.setattr(store, "prune_sandboxes", broken)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    store.save_sandbox_invoice("sbx-prune", "INV-1", {"status": "PROMISED"})
+    assert store.load_sandbox_invoices("sbx-prune") == {"INV-1": {"status": "PROMISED"}}
+    store.reset_sandboxes_for_tests()
