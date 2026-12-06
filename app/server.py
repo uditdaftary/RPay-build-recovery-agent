@@ -23,7 +23,7 @@ import re
 import secrets
 import threading
 from collections import Counter, OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, MutableMapping
 from contextlib import AbstractContextManager
 from copy import deepcopy
 from datetime import date, timedelta
@@ -37,7 +37,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
-from app import audit, config, contacts, llm, razorpay_gateway, replay, store
+from app import audit, config, contacts, llm, razorpay_gateway, replay, sandbox, store
 from app.config import PROJECT_ROOT, business_today
 from app.contact_history import MAX_PROMISE_WINDOWS_WITHOUT_SETTLEMENT
 from app.disputes import (
@@ -154,19 +154,28 @@ def _is_https(request: Request) -> bool:
 
 @app.middleware("http")
 async def visitor_identity(request: Request, call_next):  # type: ignore[no-untyped-def]
-    if _VISITOR_SECRET is None:
-        # No way to sign an identity, so none is issued; see _visitor_cookie_secret.
-        request.state.visitor_id = None
-        return await call_next(request)
-    cookie = request.cookies.get(VISITOR_COOKIE)
-    visitor_id = verified_visitor_id(cookie)
-    issue = visitor_id is None
-    if issue:
-        if cookie:
-            logger.warning("visitor cookie failed verification; issuing a new visitor id")
-        visitor_id = secrets.token_urlsafe(24)
+    """Identify the visitor and put the request in their sandbox scope.
+
+    An operator (verified key) runs in shared scope and reads and writes the real state. Any
+    other request is a visitor and runs in `sandbox.Visitor(visitor_id)`, which the invoice
+    helpers read for themselves; see `app.sandbox`. With no cookie secret the visitor has no
+    id, so their door writes are refused rather than falling through to shared state.
+    """
+    issue = False
+    visitor_id: str | None = None
+    if _VISITOR_SECRET is not None:
+        cookie = request.cookies.get(VISITOR_COOKIE)
+        visitor_id = verified_visitor_id(cookie)
+        issue = visitor_id is None
+        if issue:
+            if cookie:
+                logger.warning("visitor cookie failed verification; issuing a new visitor id")
+            visitor_id = secrets.token_urlsafe(24)
+    # else: no way to sign an identity, so none is issued; see _visitor_cookie_secret.
     request.state.visitor_id = visitor_id
-    response = await call_next(request)
+    scope = None if verified_operator_key(request) is not None else sandbox.Visitor(visitor_id)
+    with sandbox.entered(scope):
+        response = await call_next(request)
     if issue:
         response.set_cookie(
             VISITOR_COOKIE,
@@ -236,9 +245,101 @@ def _load_invoices() -> dict[str, dict]:
     return view
 
 
+# The fields `INVOICES` mutates at runtime. Everything else on an invoice comes from
+# data/ledger.json and never changes, because the ledger is the experiment's seed and has
+# to stay byte-identical - so only these are written to the durable store.
+RUNTIME_INVOICE_FIELDS = (
+    "status",
+    "amount_received_paise",
+    "promised_date",
+    "promised_amount_paise",
+    "promise_windows",
+    "processed_payment_ids",
+    "razorpay_order_ids",
+    "dispute_reason",
+    "dispute_category",
+    "evidence_required",
+    "statutory_clock_suspended",
+)
+
+
+# The operator's view: the ledger with the durable runtime folded over it by
+# `_hydrate_invoices`. Read it through `INVOICES`, never directly, so a visitor cannot.
+_SHARED_INVOICES: dict[str, dict] = _load_invoices()
+
+# Each invoice's runtime fields as seeded, captured before any hydration. A visitor's view
+# starts from these, so no operator or other-visitor change reaches it.
+_PRISTINE_RUNTIME: dict[str, dict] = {
+    invoice_id: deepcopy({k: inv[k] for k in RUNTIME_INVOICE_FIELDS if k in inv})
+    for invoice_id, inv in _SHARED_INVOICES.items()
+}
+
+
+def _visitor_invoices(scope: sandbox.Visitor) -> dict[str, dict]:
+    """A visitor's invoices: the pristine ledger with their own sandbox folded over it.
+
+    Built once per request and per scope, and a deep copy throughout: the runtime fields
+    hold lists (`razorpay_order_ids`, `processed_payment_ids`) that a door appends to, and a
+    shallow copy would append to the operator's.
+    """
+    cached = sandbox.view_cache.get()
+    if cached is not None and cached[0] == scope:
+        return cached[1]
+    view: dict[str, dict] = {}
+    for invoice_id, runtime in _PRISTINE_RUNTIME.items():
+        shared = _SHARED_INVOICES.get(invoice_id)
+        if shared is None:
+            continue
+        invoice = {k: deepcopy(v) for k, v in shared.items() if k not in RUNTIME_INVOICE_FIELDS}
+        invoice.update(deepcopy(runtime))
+        view[invoice_id] = invoice
+    if scope.sandbox_id is not None:
+        for invoice_id, state in store.load_sandbox_invoices(scope.sandbox_id).items():
+            if invoice_id in view:
+                view[invoice_id].update(state)
+    sandbox.view_cache.set((scope, view))
+    return view
+
+
+class _ScopedInvoices(MutableMapping[str, dict]):
+    """`INVOICES`, resolved against the sandbox scope of the code reading it.
+
+    Shared scope (operators, the pipeline, the webhook, scripts, tests) gets the operator's
+    dict itself, exactly as before. A visitor gets `_visitor_invoices`. A mapping rather than
+    a function so that every existing reader - `_lookup_invoice`, `demo_tokens`, the promise
+    window count, the index page - became sandbox-aware without a signature changing.
+    """
+
+    def _target(self) -> dict[str, dict]:
+        scope = sandbox.current()
+        return _SHARED_INVOICES if scope is None else _visitor_invoices(scope)
+
+    def __getitem__(self, key: str) -> dict:
+        return self._target()[key]
+
+    def __setitem__(self, key: str, value: dict) -> None:
+        self._target()[key] = value
+
+    def __delitem__(self, key: str) -> None:
+        del self._target()[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._target())
+
+    def __len__(self) -> int:
+        return len(self._target())
+
+    def __deepcopy__(self, memo: dict) -> dict[str, dict]:
+        # A snapshot of the current scope's dict, so a test's backup-and-restore works.
+        return deepcopy(self._target(), memo)
+
+    def __repr__(self) -> str:
+        return f"INVOICES({self._target()!r})"
+
+
 # Every ledger invoice is resolvable by /r/{invoice_id}, so any decision's link works. The
 # index page shows only a curated few, named in DEMO_TOKENS, to keep the demo landing tight.
-INVOICES: dict[str, dict] = _load_invoices()
+INVOICES: MutableMapping[str, dict] = _ScopedInvoices()
 
 
 # The resolved demo list for the request in flight. `demo_tokens` is reached three times
@@ -392,6 +493,25 @@ def _mutation_blocked(invoice: dict, *, allow_disputed: bool = False) -> JSONRes
     return None
 
 
+def _sandbox_write_refused(*, order: bool = False) -> JSONResponse | None:
+    """Refuse a visitor's door write that has nowhere private to go, or None to proceed.
+
+    A visitor with no identity (VISITOR_COOKIE_SECRET unset) is refused outright, before any
+    mutation or gateway call: the alternative is shared state, which is the bug sandboxes
+    exist to fix. A full sandbox is refused too. Operators are never refused here.
+    """
+    scope = sandbox.current()
+    if scope is None:
+        return None
+    if scope.sandbox_id is None:
+        return JSONResponse(
+            {"error": sandbox.WRITES_OFF_MESSAGE, "demo_writes_off": True}, status_code=409
+        )
+    if not sandbox.has_room(scope, order=order):
+        return JSONResponse({"error": sandbox.SANDBOX_FULL_MESSAGE}, status_code=429)
+    return None
+
+
 def format_inr(paise: int) -> str:
     """Format paise as rupees with Indian digit grouping (12,34,567.00)."""
     rupees, remainder = divmod(paise, 100)
@@ -429,29 +549,19 @@ def _find_invoice(order_id: str) -> tuple[str, dict] | tuple[None, None]:
 _SETTLEMENT_LOCK = threading.Lock()
 
 
-# The fields `INVOICES` mutates at runtime. Everything else on an invoice comes from
-# data/ledger.json and never changes, because the ledger is the experiment's seed and has
-# to stay byte-identical - so only these are written to the durable store.
-RUNTIME_INVOICE_FIELDS = (
-    "status",
-    "amount_received_paise",
-    "promised_date",
-    "promised_amount_paise",
-    "promise_windows",
-    "processed_payment_ids",
-    "razorpay_order_ids",
-    "dispute_reason",
-    "dispute_category",
-    "evidence_required",
-    "statutory_clock_suspended",
-)
-
-
 def _persist_invoice(invoice: dict) -> None:
-    """Write one invoice's runtime lifecycle to the store, if there is one."""
+    """Write one invoice's runtime lifecycle: to the visitor's sandbox, else the store.
+
+    In a visitor scope this always writes, durable store or not: the visitor's view is
+    rebuilt per request, so a change kept only in it would be gone on the next page.
+    """
+    state = {k: invoice[k] for k in RUNTIME_INVOICE_FIELDS if k in invoice}
+    scope = sandbox.current()
+    if scope is not None:
+        store.save_sandbox_invoice(sandbox.require_id(scope), invoice["invoice_id"], state)
+        return
     if not store.is_enabled():
         return
-    state = {k: invoice[k] for k in RUNTIME_INVOICE_FIELDS if k in invoice}
     store.save_invoice_runtime(invoice["invoice_id"], state)
 
 
@@ -474,11 +584,14 @@ def _hydrate_invoices() -> None:
     """
     if not store.is_enabled() or _hydrated_this_request.get():
         return
+    if sandbox.current() is not None:
+        # A visitor's view never reads the shared runtime, so the round trip buys nothing.
+        return
     runtime = store.load_invoice_runtime()
     # Set after the read, so a failed read is retried rather than recorded as done.
     _hydrated_this_request.set(True)
     for invoice_id, state in runtime.items():
-        invoice = INVOICES.get(invoice_id)
+        invoice = _SHARED_INVOICES.get(invoice_id)
         if invoice is not None:
             invoice.update(state)
 
@@ -496,16 +609,28 @@ def suppress_on_settlement(token: str, invoice: dict, payment_id: str, amount_pa
     lands on the rail the agent controls, so chasing stops here, not on the next sweep.
     """
     with _SETTLEMENT_LOCK:
+        scope = sandbox.current()
+        if scope is not None:
+            # The visitor's view was built before this lock, so a capture applied meanwhile
+            # by a concurrent delivery is not in it yet. Re-read the sandbox under the lock.
+            sandbox_id = sandbox.require_id(scope)
+            invoice.update(
+                store.load_sandbox_invoices(sandbox_id).get(invoice["invoice_id"], {})
+            )
         processed = invoice.setdefault("processed_payment_ids", [])
         # The replay guard. In one process the list plus the lock is enough; across
         # serverless instances neither is shared, so the database decides instead and the
         # conditional insert is the lock. `claim_payment` returns False when this capture
-        # has already been applied by any instance.
-        already_seen = (
-            not store.claim_payment(invoice["invoice_id"], payment_id)
-            if store.is_enabled()
-            else payment_id in processed
-        )
+        # has already been applied by any instance. A sandbox has its own claims, so the
+        # shared log never learns a visitor's payment id.
+        if scope is not None:
+            already_seen = (
+                not store.claim_sandbox_payment(sandbox_id, payment_id) or payment_id in processed
+            )
+        elif store.is_enabled():
+            already_seen = not store.claim_payment(invoice["invoice_id"], payment_id)
+        else:
+            already_seen = payment_id in processed
         if already_seen or invoice["status"] == "PAID":
             audit.record(
                 "settlement.duplicate_ignored",
@@ -616,6 +741,9 @@ def create_order(body: CreateOrderRequest) -> JSONResponse:
     invoice = _lookup_invoice(body.token)
     if invoice is None:
         return JSONResponse({"error": "unknown token"}, status_code=404)
+    refused = _sandbox_write_refused(order=True)
+    if refused is not None:
+        return refused
 
     blocked = _mutation_blocked(invoice)
     if blocked is not None:
@@ -655,6 +783,11 @@ def create_order(body: CreateOrderRequest) -> JSONResponse:
         audit.record("order.failed", invoice_id=invoice["invoice_id"], error=repr(exc))
         return JSONResponse({"error": "could not reach the payment gateway"}, status_code=502)
 
+    scope = sandbox.current()
+    if scope is not None:
+        # Before the order id reaches the browser: the webhook routes the capture to this
+        # sandbox by this row alone, never by anything the client or the notes carry.
+        store.map_sandbox_order(order["id"], sandbox.require_id(scope))
     invoice.setdefault("razorpay_order_ids", []).append(order["id"])
     # Persisted so the webhook can match this order back to its invoice even when the
     # capture is delivered to a different instance than the one that created the order.
@@ -712,7 +845,17 @@ def verify_payment(body: VerifyPaymentRequest) -> JSONResponse:
 
 @app.post("/api/razorpay/webhook")
 async def razorpay_webhook(request: Request) -> JSONResponse:
-    """System of record for settlement. Verified against the webhook secret, not the key secret."""
+    """System of record for settlement. Verified against the webhook secret, not the key secret.
+
+    Razorpay posts with no cookie and no operator key, so the middleware has put this request
+    in a fresh visitor's scope. It runs in shared scope instead, and enters a sandbox only
+    when the order resolves to one through the server-side mapping `create_order` wrote.
+    """
+    with sandbox.entered(None):
+        return await _handle_webhook(request)
+
+
+async def _handle_webhook(request: Request) -> JSONResponse:
     raw_body = await request.body()
     signature = request.headers.get("X-Razorpay-Signature", "")
 
@@ -732,17 +875,30 @@ async def razorpay_webhook(request: Request) -> JSONResponse:
     if event == "payment.captured":
         entity = payload["payload"]["payment"]["entity"]
         order_id = entity.get("order_id", "")
-        token, invoice = _find_invoice(order_id)
-        if invoice is None:
-            audit.record("webhook.unmatched_order", event=event, order_id=order_id)
+        sandbox_id = store.sandbox_for_order(order_id) if order_id else None
+        if sandbox_id is not None:
+            # A visitor's order settles their sandbox and nothing else. Its audit rows,
+            # including an unmatched order, are tagged with the sandbox and kept from the
+            # operator's log.
+            with sandbox.entered(sandbox.Visitor(sandbox_id)):
+                _settle_order(event, order_id, entity)
         else:
-            suppress_on_settlement(token, invoice, entity["id"], entity["amount"])
+            _settle_order(event, order_id, entity)
     else:
         audit.record("webhook.ignored_event", event=event)
 
     # Always 200 on a verified delivery. A non-2xx makes Razorpay retry an event we
     # already accepted.
     return JSONResponse({"ok": True})
+
+
+def _settle_order(event: str, order_id: str, entity: dict[str, Any]) -> None:
+    """Apply a capture to whichever invoice, in the current scope, carries this order."""
+    token, invoice = _find_invoice(order_id)
+    if invoice is None:
+        audit.record("webhook.unmatched_order", event=event, order_id=order_id)
+    else:
+        suppress_on_settlement(token, invoice, entity["id"], entity["amount"])
 
 
 
@@ -773,6 +929,9 @@ def record_promise(body: PromiseRequest) -> JSONResponse:
     invoice = _lookup_invoice(body.token)
     if invoice is None:
         return JSONResponse({"error": "unknown token"}, status_code=404)
+    refused = _sandbox_write_refused()
+    if refused is not None:
+        return refused
     blocked = _mutation_blocked(invoice)
     if blocked is not None:
         return blocked
@@ -859,6 +1018,9 @@ def raise_dispute(body: DisputeRequest) -> JSONResponse:
     invoice = _lookup_invoice(body.token)
     if invoice is None:
         return JSONResponse({"error": "unknown token"}, status_code=404)
+    refused = _sandbox_write_refused()
+    if refused is not None:
+        return refused
     blocked = _mutation_blocked(invoice, allow_disputed=True)
     if blocked is not None:
         return blocked
