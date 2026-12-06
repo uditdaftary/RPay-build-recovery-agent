@@ -225,7 +225,7 @@ Permitted by the frame. Press to pull the lever.
         </li>
         <li class="step" data-step="4">
           <h3>The route lights to the resolution page</h3>
-          <p>The message links to one page where the buyer can pay, promise a date or dispute. Here that is {{ debtor.invoice_id }}. The decision, its reasoning and the alternatives it rejected are appended to an audit log.{% if resolution_href %} <a href="{{ resolution_href }}">Open the resolution page</a>.{% endif %}</p>
+          <p>The message links to the buyer's resolution page for the invoice, here {{ debtor.invoice_id }}. The decision, its reasoning and the alternatives it rejected are appended to an audit log.{% if resolution_href %} <a href="{{ resolution_href }}">Open the resolution page</a>.{% endif %}</p>
           <div class="step__panel case">{{ panel(4) }}</div>
         </li>
       </ol>
