@@ -376,3 +376,19 @@ def test_a_failed_prune_does_not_fail_the_write(monkeypatch: pytest.MonkeyPatch)
     store.save_sandbox_invoice("sbx-prune", "INV-1", {"status": "PROMISED"})
     assert store.load_sandbox_invoices("sbx-prune") == {"INV-1": {"status": "PROMISED"}}
     store.reset_sandboxes_for_tests()
+
+
+def test_a_visitors_gateway_failure_reaches_the_operator_log(
+    backend: FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Misconfiguration is about the deployment, so it must not vanish into a sandbox."""
+
+    def unreachable(**_: Any) -> dict:
+        raise ConnectionError("gateway down")
+
+    monkeypatch.setattr(razorpay_gateway, "create_order", unreachable)
+    alice = _visitor()
+    assert alice.post("/api/create-order", json={"token": _token()}).status_code == 502
+    failed = [r for r in _shared_events() if r.get("event") == "order.failed"]
+    assert len(failed) == 1 and "sandbox" not in failed[0]
+    assert "order.failed" not in [r["event"] for r in sandbox.read_events(_sandbox_of(alice))]

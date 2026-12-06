@@ -516,6 +516,19 @@ def _sandbox_write_refused(*, order: bool = False) -> JSONResponse | None:
     return None
 
 
+def _record_for_operator(event: str, **fields: Any) -> None:
+    """Record a gateway or configuration failure where the operator will see it.
+
+    Whoever triggered it, visitor or not: these rows describe the deployment, not the
+    visitor, and in a visitor's sandbox (or dropped, without an identity) nobody would read
+    them, which made "the team has been notified" untrue. Logged as an error as well, so it
+    reaches the function logs even if the audit write is what is broken.
+    """
+    logger.error("%s: %s", event, fields)
+    with sandbox.entered(None):
+        audit.record(event, **fields)
+
+
 def format_inr(paise: int) -> str:
     """Format paise as rupees with Indian digit grouping (12,34,567.00)."""
     rupees, remainder = divmod(paise, 100)
@@ -780,11 +793,11 @@ def create_order(body: CreateOrderRequest) -> JSONResponse:
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     except razorpay.errors.BadRequestError as exc:
-        audit.record("order.rejected", invoice_id=invoice["invoice_id"], error=str(exc))
+        _record_for_operator("order.rejected", invoice_id=invoice["invoice_id"], error=str(exc))
         return JSONResponse({"error": f"razorpay rejected the order: {exc}"}, status_code=400)
     except Exception as exc:
         # Fail loud: an unlogged gateway error here looks like a silent UI hang.
-        audit.record("order.failed", invoice_id=invoice["invoice_id"], error=repr(exc))
+        _record_for_operator("order.failed", invoice_id=invoice["invoice_id"], error=repr(exc))
         return JSONResponse({"error": "could not reach the payment gateway"}, status_code=502)
 
     scope = sandbox.current()
@@ -832,7 +845,7 @@ def verify_payment(body: VerifyPaymentRequest) -> JSONResponse:
         # The detail goes to the log, not to the caller. This endpoint is public and its
         # body is rendered straight onto the resolution page, so `str(exc)` would tell a
         # stranger which environment variable is missing and how the app is deployed.
-        audit.record("checkout.misconfigured", error=str(exc))
+        _record_for_operator("checkout.misconfigured", error=str(exc))
         return JSONResponse(
             {"error": "payment confirmation is unavailable; the team has been notified"},
             status_code=500,
