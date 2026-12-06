@@ -29,6 +29,7 @@ from contextlib import AbstractContextManager
 from copy import deepcopy
 from datetime import date, timedelta
 from typing import Any
+from urllib.parse import quote
 
 import razorpay
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -38,7 +39,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
-from app import audit, config, contacts, llm, razorpay_gateway, replay, store
+from app import audit, config, contacts, demo, llm, razorpay_gateway, replay, store
 from app.config import PROJECT_ROOT, business_today
 from app.contact_history import MAX_PROMISE_WINDOWS_WITHOUT_SETTLEMENT
 from app.disputes import (
@@ -1513,3 +1514,64 @@ def plain_enums(text: object) -> str:
 
 
 templates.env.filters["plain_enums"] = plain_enums
+
+
+# ---------------------------------------------------------------------------
+# App home
+# ---------------------------------------------------------------------------
+
+
+def nav_key_query(request: object) -> str:
+    """`?key=...` for links to the gated pages when the request carries a verified operator key.
+
+    Only a key that matched `OPERATOR_API_KEY` is echoed. Anything else is attacker-controlled
+    text, and it would be written into every link on the page.
+    """
+    if not isinstance(request, Request):
+        return ""
+    key = verified_operator_key(request)
+    return f"?key={quote(key, safe='')}" if key else ""
+
+
+templates.env.globals["nav_key_query"] = nav_key_query
+
+
+def _doors_refuse_visitor(request: Request) -> bool:
+    """Whether the pay, promise and dispute doors answer this visitor with HTTP 409.
+
+    Visitor sandboxes switch the doors off for a visitor who has no identity (no cookie
+    secret on the server). Before that module exists the doors write shared state, so this is
+    False. Read here so a page can say so up front instead of letting a press find out.
+    """
+    try:
+        from app import sandbox
+    except ImportError:
+        return False
+    scope = sandbox.current()
+    return scope is not None and scope.sandbox_id is None
+
+
+@app.get("/app", response_class=HTMLResponse)
+def app_home(request: Request) -> HTMLResponse:
+    """The invoice list and the way into the operator console and the results.
+
+    Rows come through `_lookup_invoice` so a visitor sees their own sandbox's state, not the
+    operator's.
+    """
+    rows = []
+    for token in demo_tokens():
+        invoice = _lookup_invoice(token)
+        if invoice is not None:
+            rows.append(
+                {"token": token, "amount_display": format_inr(_balance_paise(invoice)), **invoice}
+            )
+    return templates.TemplateResponse(
+        request,
+        "app.html",
+        {
+            "invoices": rows,
+            "ledger": demo.ledger_summary(),
+            "key_query": nav_key_query(request),
+            "writes_off": _doors_refuse_visitor(request),
+        },
+    )

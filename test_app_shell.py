@@ -10,8 +10,9 @@ from __future__ import annotations
 import re
 
 from bs4 import BeautifulSoup
+from fastapi.testclient import TestClient
 
-from app.server import plain_enums, templates
+from app.server import app, demo_tokens, plain_enums, templates
 
 ENUM_TOKEN = re.compile(r"\b[A-Z]+_[A-Z_]+\b")
 
@@ -60,3 +61,44 @@ def test_the_decision_log_shows_sentence_case_labels_not_enum_names():
     assert "HINGLISH" not in text
     assert ENUM_TOKEN.findall(text) == []
     assert "human handoff" in text and "TDS underpaid" in text
+
+
+# ------------------------------------------------------------------- the app home
+
+
+def _app_page(client: TestClient, path: str = "/app") -> BeautifulSoup:
+    response = client.get(path)
+    assert response.status_code == 200, response.text[:200]
+    return BeautifulSoup(response.text, "html.parser")
+
+
+def test_the_app_home_labels_the_ledger_as_synthetic_and_lists_chaseable_invoices():
+    soup = _app_page(TestClient(app))
+    assert soup.find("h1").get_text(strip=True) == "App"
+    text = soup.get_text(" ", strip=True)
+    assert "Synthetic seeded ledger" in text
+    # The same invoices the old index listed: each one still owes money.
+    tokens = demo_tokens()
+    assert tokens, "the ledger should have chaseable invoices"
+    hrefs = {a["href"] for a in soup.find_all("a", href=True)}
+    for token in tokens:
+        assert f"/r/{token}" in hrefs
+    for target in ("/operator", "/results"):
+        assert target in hrefs
+
+
+def test_every_internal_link_on_the_app_home_resolves():
+    client = TestClient(app)
+    soup = _app_page(client)
+    for href in {a["href"] for a in soup.find_all("a", href=True) if a["href"].startswith("/")}:
+        assert client.get(href.split("?")[0]).status_code != 404, href
+
+
+def test_the_app_home_carries_a_verified_operator_key_and_never_an_unverified_one(monkeypatch):
+    monkeypatch.setenv("OPERATOR_API_KEY", "app-shell-key")
+    verified = _app_page(TestClient(app), "/app?key=app-shell-key")
+    hrefs = {a["href"] for a in verified.find_all("a", href=True)}
+    assert "/operator?key=app-shell-key" in hrefs and "/results?key=app-shell-key" in hrefs
+
+    forged = TestClient(app).get("/app?key=not-the-key")
+    assert "not-the-key" not in forged.text
