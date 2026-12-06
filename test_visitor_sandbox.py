@@ -311,3 +311,43 @@ def test_sandbox_rows_expire_and_pruning_is_idempotent(backend: FakeGateway) -> 
     assert store.sandbox_for_order(order_id) is None
     assert store.load_sandbox_invoices(scope.sandbox_id) == {}
     assert sandbox.read_events(scope) == []
+
+
+def _post_signed(payload: dict) -> int:
+    raw = json.dumps(payload).encode()
+    signature = hmac.new(WEBHOOK_SECRET.encode(), raw, hashlib.sha256).hexdigest()
+    with TestClient(app=server.app) as razorpay:
+        return razorpay.post(
+            "/api/razorpay/webhook",
+            content=raw,
+            headers={"X-Razorpay-Signature": signature, "Content-Type": "application/json"},
+        ).status_code
+
+
+def test_verified_ignored_event_returns_200(backend: FakeGateway) -> None:
+    """A subscribed event we do not act on is still accepted, or Razorpay retries it."""
+    assert _post_signed({"event": "order.paid", "payload": {}}) == 200
+    ignored = [r for r in _shared_events() if r.get("event") == "webhook.ignored_event"]
+    assert [r["razorpay_event"] for r in ignored] == ["order.paid"]
+
+
+def test_verified_unmatched_order_returns_200(backend: FakeGateway) -> None:
+    raw = _deliver_capture("order_nobody_made", 10_000, "pay_unmatched")
+    _post_webhook(raw)
+    unmatched = [r for r in _shared_events() if r.get("event") == "webhook.unmatched_order"]
+    assert [r["order_id"] for r in unmatched] == ["order_nobody_made"]
+
+
+def test_late_capture_after_sandbox_prune_returns_200(backend: FakeGateway) -> None:
+    """A capture whose sandbox mapping has expired is accepted and credited to nobody."""
+    if store.is_enabled():
+        pytest.skip("the in-memory clock is what this ages; Postgres expiry is in test_store.py")
+    token = _token()
+    alice = _visitor()
+    order_id = alice.post("/api/create-order", json={"token": token}).json()["order_id"]
+    store.prune_sandboxes(now=time.time() + 8 * 24 * 3600)
+    assert store.sandbox_for_order(order_id) is None
+
+    _post_webhook(_deliver_capture(order_id, 10_000, "pay_late"))
+    assert _invoice_as(None, token)["status"] == "OVERDUE"
+    assert [r.get("order_id") for r in _shared_events() if r.get("event") == "webhook.unmatched_order"] == [order_id]

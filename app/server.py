@@ -885,7 +885,7 @@ async def _handle_webhook(request: Request) -> JSONResponse:
         else:
             _settle_order(event, order_id, entity)
     else:
-        audit.record("webhook.ignored_event", event=event)
+        audit.record("webhook.ignored_event", razorpay_event=event)
 
     # Always 200 on a verified delivery. A non-2xx makes Razorpay retry an event we
     # already accepted.
@@ -896,7 +896,7 @@ def _settle_order(event: str, order_id: str, entity: dict[str, Any]) -> None:
     """Apply a capture to whichever invoice, in the current scope, carries this order."""
     token, invoice = _find_invoice(order_id)
     if invoice is None:
-        audit.record("webhook.unmatched_order", event=event, order_id=order_id)
+        audit.record("webhook.unmatched_order", razorpay_event=event, order_id=order_id)
     else:
         suppress_on_settlement(token, invoice, entity["id"], entity["amount"])
 
