@@ -16,7 +16,15 @@ from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from app.config import business_today
-from app.server import INVOICES, _balance_paise, _load_invoices, _lookup_invoice, app, demo_token
+from app.server import (
+    INVOICES,
+    _balance_paise,
+    _load_invoices,
+    _lookup_invoice,
+    app,
+    demo_token,
+    templates,
+)
 
 _store_off = None
 
@@ -181,6 +189,23 @@ class TestUIResponsivenessAndReactiveness(unittest.TestCase):
             export_links = soup.find_all("a", href=lambda h: h and "/api/operator/export" in h)
             self.assertEqual(len(export_links), 2, "Expected JSON and CSV export links")
 
+    def test_visitor_view_disables_every_action_and_an_operator_keeps_them(self):
+        """Without a verified key the controls are disabled up front, not left to answer a
+        click with a 401. Rendered from the template so a queue row is always present."""
+        item = {
+            "debtor_id": "DEB-900", "debtor_name": "Test Debtor", "strategy": "RECONCILE",
+            "ask_amount_display": "Rs 0", "channel": "email", "language": "en", "tone": "neutral",
+            "is_statutory": False, "subject": "Subject", "body": "Body", "reasoning": "Reason",
+        }
+        template = templates.get_template("operator.html")
+        for is_operator in (False, True):
+            html = template.render(request=None, queue=[item], kill_switch_active=False, is_operator=is_operator)
+            soup = BeautifulSoup(html, "html.parser")
+            for control in (soup.find(id="toggle-kill-switch"), soup.find(class_="btn-approve"), soup.find(class_="btn-reject")):
+                self.assertIsNotNone(control)
+                self.assertEqual(control.has_attr("disabled"), not is_operator, f"is_operator={is_operator}: {control.get('id') or control.get('class')}")
+            self.assertEqual(soup.find(id="readonly-note") is not None, not is_operator)
+
 
 class TestNavigationAndDoorContracts(unittest.TestCase):
     """The checks that DOM-presence assertions kept missing.
@@ -212,6 +237,30 @@ class TestNavigationAndDoorContracts(unittest.TestCase):
             self.assertNotEqual(
                 self.client.get(href).status_code, 404, f"{href} is linked but 404s"
             )
+
+    def test_every_static_asset_the_pages_reference_is_served(self):
+        """The stylesheets live in /static now, so a wrong path ships an unstyled site.
+
+        Nothing else in the suite fetches them: the pages render and every assertion on
+        markup passes whether or not the CSS arrives.
+        """
+        key = "test-key-static-assets"
+        with patch.dict("os.environ", {"OPERATOR_API_KEY": key}):
+            pages = ["/", "/results", f"/r/{demo_token()}", f"/operator?key={key}"]
+            for page in pages:
+                response = self.client.get(page)
+                self.assertEqual(response.status_code, 200, page)
+                soup = BeautifulSoup(response.text, "html.parser")
+                refs = {
+                    tag.get("href") or tag.get("src")
+                    for tag in soup.find_all(["link", "script", "img"])
+                }
+                assets = {r for r in refs if r and r.startswith("/static/")}
+                self.assertTrue(assets, f"{page} references no /static assets")
+                for asset in sorted(assets):
+                    self.assertEqual(
+                        self.client.get(asset).status_code, 200, f"{page} links {asset}"
+                    )
 
     def test_the_advertised_live_demo_still_has_something_to_collect(self):
         """A settled invoice renders a "Pay 0.00" button, which is worse than a 404.

@@ -1,0 +1,89 @@
+{#
+  Plates are the only coloured elements on the pages; tokens.css says what each colour means.
+  Strategy and invoice state plates are a dark fill in a thin brass frame; Escalate alone is signal red.
+
+  Every enum value a page shows goes through the one LABELS table below, so a machine name
+  (REQUEST_PAYMENT, email, decision.made) never reaches the screen. `outcome` is the invoice
+  lifecycle wording on the debtor page, where a promise reads "Date agreed" rather than "Promised". Pages that build text in
+  script read the same table with `{{ LABELS | tojson }}`. Language codes (EN) are shown as
+  they are, as ISO-style codes. A value missing from the table is humanised if it looks like an
+  enum and shown as given otherwise (N/A, free text), so a new enum member still reads sensibly.
+#}
+
+{% set LABELS = {
+  'strategy': {
+    'WAIT': 'Wait',
+    'RECONCILE': 'Reconcile',
+    'REQUEST_PAYMENT': 'Request payment',
+    'OBTAIN_PROMISE': 'Obtain promise',
+    'NEGOTIATE_PARTIAL': 'Negotiate partial',
+    'RESOLVE_DISPUTE': 'Resolve dispute',
+    'ESCALATE': 'Escalate',
+    'HUMAN_HANDOFF': 'Human handoff'
+  },
+  'state': {
+    'OVERDUE': 'Overdue',
+    'PAID': 'Paid',
+    'PARTIALLY_PAID': 'Part paid',
+    'PROMISED': 'Promised',
+    'DISPUTED': 'Disputed',
+    'TDS_UNDERPAID': 'TDS underpaid',
+    'PAID_OFF_RAIL': 'Paid off rail'
+  },
+  'channel': {
+    'email': 'Email',
+    'whatsapp': 'WhatsApp',
+    'sms': 'SMS',
+    'portal': 'Portal',
+    'none': 'None'
+  },
+  'action': {
+    'AUTOMATABLE': 'Automatable',
+    'REVIEW_REQUIRED': 'Review required',
+    'PROHIBITED': 'Prohibited'
+  },
+  'dispute': {
+    'GOODS_SERVICES': 'Goods or services',
+    'INVOICE_MISMATCH': 'Invoice mismatch',
+    'DUPLICATE': 'Duplicate billing',
+    'TAX_GST': 'Tax or GST',
+    'ALREADY_PAID': 'Already paid',
+    'WRONG_RECIPIENT': 'Wrong recipient',
+    'CONTRACTUAL': 'Contractual',
+    'UNKNOWN': 'Other'
+  },
+  'outcome': {
+    'PAID': 'Paid',
+    'PARTIALLY_PAID': 'Part paid',
+    'PROMISED': 'Date agreed',
+    'DISPUTED': 'Disputed'
+  },
+  'event': {
+    'decision.made': 'decisions'
+  }
+} %}
+
+{% macro label(kind, value) -%}
+  {%- set key = (value or '') | string | trim -%}
+  {%- set found = LABELS.get(kind, {}).get(key) -%}
+  {%- if found -%}{{ found }}
+  {%- elif (key | replace('_', '')).isalpha() and key == (key | upper) -%}{{ key | replace('_', ' ') | lower | capitalize }}
+  {%- else -%}{{ key }}{%- endif -%}
+{%- endmacro %}
+
+{# The label is a display name; the enum value stays in data-strategy for scripts and tests. #}
+{% macro strategy_plate(name) -%}
+  {%- set key = (name or '') | string | trim -%}
+  <span class="plate {{ 'plate-frame-signal' if key == 'ESCALATE' else 'plate-frame' }}" data-strategy="{{ key }}">{{ label('strategy', key) }}</span>
+{%- endmacro %}
+
+{# Invoice lifecycle state. A status plate like the strategy plates: dark fill, brass frame,
+   and the label carries the state. Only the aging plate below is a severity ramp. #}
+{% macro state_plate(status) -%}
+  <span class="plate plate-frame">{{ label('state', status) }}</span>
+{%- endmacro %}
+
+{# Aging ramps by how lit the plate is: quiet, outlined amber, solid amber. #}
+{% macro aging_plate(level, text) -%}
+  <span class="plate {{ {'low': 'plate-quiet', 'mid': 'plate-route', 'high': 'plate-route-solid'}.get(level, 'plate-quiet') }}">{{ text }}</span>
+{%- endmacro %}
