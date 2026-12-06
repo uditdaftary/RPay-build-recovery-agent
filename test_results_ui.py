@@ -88,7 +88,7 @@ class TestResultsUIAndAPI(unittest.TestCase):
         self.assertIn("Hard-case adjudication matrix", body)
         self.assertIn("Kaveri Textiles", body)
         self.assertIn("Silverline Interiors", body)
-        self.assertIn("Operator console", body)
+        self.assertIn('href="/operator"', body)
 
     def test_get_api_results_invalid_as_of_returns_400(self):
         response = self.client.get("/api/results?as_of=invalid-date")

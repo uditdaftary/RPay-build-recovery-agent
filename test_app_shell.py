@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+import pytest
 from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
@@ -105,3 +106,81 @@ def test_the_app_home_carries_a_verified_operator_key_and_never_an_unverified_on
 
     forged = TestClient(app, cookies=DEMO_SEEN).get("/app?key=not-the-key")
     assert "not-the-key" not in forged.text
+
+
+# ------------------------------------------------------------------------------- the nav
+
+NAV_ORDER = ["Home", "Demo", "App", "Operator", "Results"]
+
+
+def _nav(client: TestClient, path: str) -> BeautifulSoup:
+    response = client.get(path)
+    assert response.status_code == 200, (path, response.status_code)
+    return BeautifulSoup(response.text, "html.parser").find("nav", attrs={"aria-label": "Main"})
+
+
+@pytest.mark.parametrize(
+    ("path", "current"),
+    [("/", "Home"), ("/demo", "Demo"), ("/app", "App"), ("/operator", "Operator"), ("/results", "Results")],
+)
+def test_every_page_has_the_same_five_links_and_marks_its_own(path, current):
+    nav = _nav(TestClient(app, cookies=DEMO_SEEN), path)
+    links = nav.select("ul.nav-links a")
+    assert [a.get_text(strip=True) for a in links] == NAV_ORDER
+    assert [a["href"] for a in links] == ["/", "/demo", "/app", "/operator", "/results"]
+    assert [a.get_text(strip=True) for a in links if a.get("aria-current") == "page"] == [current]
+
+
+def test_the_nav_carries_a_verified_operator_key_and_never_an_unverified_one(monkeypatch):
+    monkeypatch.setenv("OPERATOR_API_KEY", "nav-key")
+    nav = _nav(TestClient(app), "/operator?key=nav-key")
+    hrefs = [a["href"] for a in nav.select("ul.nav-links a")]
+    assert hrefs == ["/", "/demo", "/app?key=nav-key", "/operator?key=nav-key", "/results?key=nav-key"]
+
+    forged = _nav(TestClient(app, cookies=DEMO_SEEN), "/operator?key=not-the-key")
+    assert all("not-the-key" not in a["href"] for a in forged.select("ul.nav-links a"))
+
+
+def _status(path: str = "/app", **client_kwargs) -> BeautifulSoup:
+    client = TestClient(app, cookies=DEMO_SEEN, **client_kwargs)
+    return _nav(client, path).find(id="live-status")
+
+
+def test_the_nav_says_live_is_on_and_what_a_visitor_has_left(monkeypatch):
+    monkeypatch.setattr(
+        "app.server.llm.budget_status",
+        lambda visitor_id: {"live_available": True, "remaining_usd": 0.1234},
+    )
+    status = _status()
+    assert status["data-state"] == "on"
+    assert "Live model on" in status.get_text(" ", strip=True)
+    assert "USD 0.12 left" in status.get_text(" ", strip=True)
+
+
+def test_the_nav_says_live_is_off_when_a_visitor_cannot_use_it(monkeypatch):
+    monkeypatch.setattr(
+        "app.server.llm.budget_status",
+        lambda visitor_id: {"live_available": False, "remaining_usd": 0.0},
+    )
+    status = _status()
+    assert status["data-state"] == "off"
+    assert "Live model off" in status.get_text(" ", strip=True)
+
+
+def test_an_operator_is_uncapped_so_the_nav_shows_no_remaining_figure(monkeypatch):
+    monkeypatch.setenv("OPERATOR_API_KEY", "nav-key")
+    monkeypatch.setattr("app.server.config.GOOGLE_API_KEY", "a-key")
+    monkeypatch.setattr("app.server.llm.model_chain", lambda: ["gemini-test"])
+    status = _status(headers={"X-Operator-Key": "nav-key"})
+    assert status["data-state"] == "on"
+    assert "left" not in status.get_text(" ", strip=True)
+
+
+def test_a_failure_reading_the_budget_leaves_the_page_up_with_live_off(monkeypatch, caplog):
+    def broken(visitor_id):
+        raise RuntimeError("ledger unreachable")
+
+    monkeypatch.setattr("app.server.llm.budget_status", broken)
+    status = _status()
+    assert status["data-state"] == "off"
+    assert "could not read the live-model status" in caplog.text

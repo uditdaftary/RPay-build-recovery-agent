@@ -4,6 +4,43 @@
  * (it belongs to components.css and the operator console).
  */
 
+/* ---- Nav: live-model status ------------------------------------------------
+   One line saying whether live Gemini is on for this visit and what is left of the visit's
+   budget. The lamp repeats the state the words give; it never carries it alone. */
+.live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: none;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--step-label);
+  white-space: nowrap;
+}
+
+.live-status__lamp {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  background: var(--edge);
+  border-radius: var(--radius-sm);
+}
+
+.live-status[data-state="on"] .live-status__lamp {
+  background: var(--route);
+}
+
+.live-status[data-state="on"] .live-status__text {
+  color: var(--text-strong);
+}
+
+@media (max-width: 768px) {
+  .live-status {
+    width: 100%;
+    padding-bottom: var(--space-2);
+  }
+}
+
 /* ---- Decision log ----------------------------------------------------------
    A track with a station per decision. Rendered by the _decision.html macro. */
 .decision-timeline {

@@ -1547,6 +1547,32 @@ def nav_key_query(request: object) -> str:
 templates.env.globals["nav_key_query"] = nav_key_query
 
 
+def live_status(request: object) -> dict[str, object]:
+    """Whether live Gemini is on for this visit, and what is left of the visit's budget.
+
+    For the nav, which shows it on every page. A visitor is "on" when the model is configured
+    and both spend caps still cover one call (`llm.budget_status`). An operator is metered but
+    uncapped, so theirs is on whenever the model is configured and has no remaining figure.
+    Fails to "off": the nav must never be the reason a page does not render.
+    """
+    off: dict[str, object] = {"on": False, "state": "off", "remaining_usd": None}
+    if not isinstance(request, Request):
+        return off
+    try:
+        if verified_operator_key(request) is not None:
+            on = bool(config.GOOGLE_API_KEY and llm.model_chain())
+            return {"on": on, "state": "on" if on else "off", "remaining_usd": None}
+        budget = llm.budget_status(getattr(request.state, "visitor_id", None))
+        on = bool(budget["live_available"])
+        return {"on": on, "state": "on" if on else "off", "remaining_usd": budget["remaining_usd"]}
+    except Exception:
+        logger.exception("could not read the live-model status for the nav")
+        return off
+
+
+templates.env.globals["live_status"] = live_status
+
+
 def _doors_refuse_visitor(request: Request) -> bool:
     """Whether the pay, promise and dispute doors answer this visitor with HTTP 409.
 

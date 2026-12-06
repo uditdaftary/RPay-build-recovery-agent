@@ -23,8 +23,13 @@
 {% block nav %}
 {# Each page marks itself current by overriding its nav_* block with any text. #}
 {% set on_home %}{% block nav_home %}{% endblock %}{% endset %}
-{% set on_results %}{% block nav_results %}{% endblock %}{% endset %}
+{% set on_demo %}{% block nav_demo %}{% endblock %}{% endset %}
+{% set on_app %}{% block nav_app %}{% endblock %}{% endset %}
 {% set on_operator %}{% block nav_operator %}{% endblock %}{% endset %}
+{% set on_results %}{% block nav_results %}{% endblock %}{% endset %}
+{# The verified operator key, carried onto the gated links so a key holder is never sent to the demo. #}
+{% set key_query %}{% block nav_operator_key %}{{ nav_key_query(request) }}{% endblock %}{% endset %}
+{% set live = live_status(request) %}
 <nav class="site-nav" aria-label="Main">
   <div class="site-nav__inner">
     <a href="/" class="brand" aria-label="PayUpPal home">
@@ -32,11 +37,17 @@
       <span>PayUpPal</span>
     </a>
     <ul class="nav-links">
-      <li><a href="/" class="nav-link"{% if on_home | trim %} aria-current="page"{% endif %}>Overview</a></li>
-      <li><a href="/results" class="nav-link"{% if on_results | trim %} aria-current="page"{% endif %}>Results &amp; benchmark</a></li>
-      <li><a href="/operator{% block nav_operator_key %}{% endblock %}" class="nav-link"{% if on_operator | trim %} aria-current="page"{% endif %}>Operator console</a></li>
-      <li><a href="/r/{{ demo_token() }}" class="nav-link" target="_blank" rel="noopener noreferrer">Live demo<span class="sr-only"> (opens in a new tab)</span></a></li>
+      <li><a href="/" class="nav-link"{% if on_home | trim %} aria-current="page"{% endif %}>Home</a></li>
+      <li><a href="/demo" class="nav-link"{% if on_demo | trim %} aria-current="page"{% endif %}>Demo</a></li>
+      <li><a href="/app{{ key_query }}" class="nav-link"{% if on_app | trim %} aria-current="page"{% endif %}>App</a></li>
+      <li><a href="/operator{{ key_query }}" class="nav-link"{% if on_operator | trim %} aria-current="page"{% endif %}>Operator</a></li>
+      <li><a href="/results{{ key_query }}" class="nav-link"{% if on_results | trim %} aria-current="page"{% endif %}>Results</a></li>
     </ul>
+    <p id="live-status" class="live-status" data-state="{{ live.state }}" title="Live Gemini decisions are charged to this visit's budget. When it is off, decisions come from the offline stand-in.">
+      <span class="live-status__lamp" aria-hidden="true"></span>
+      <span class="live-status__text">Live model {{ live.state }}</span>
+      {% if live.remaining_usd is not none %}<span class="live-status__budget">USD {{ '%.2f' | format(live.remaining_usd) }} left</span>{% endif %}
+    </p>
   </div>
 </nav>
 {% endblock %}
@@ -46,7 +57,7 @@
 {% block footer %}
 <footer class="site-footer" role="contentinfo">
   <div class="site-footer__inner">
-    Built for the <a href="https://razorpay.com/buildathon" target="_blank" rel="noopener noreferrer">Razorpay AI Buildathon 2026</a> · Track 03: AI Revenue Recovery
+    Built for the <a href="https://razorpay.com/buildathon" target="_blank" rel="noopener noreferrer">Razorpay AI Buildathon 2026</a>, Track 03: AI Revenue Recovery. The debtors and invoices on this site are synthetic. <a href="https://github.com/uditdaftary/RPay-build-recovery-agent" target="_blank" rel="noopener noreferrer">Source code</a>
   </div>
 </footer>
 {% endblock %}
