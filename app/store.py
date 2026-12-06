@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -83,6 +84,42 @@ CREATE TABLE IF NOT EXISTS llm_spend_reservation (
     reserved_micro_usd bigint NOT NULL,
     created_at         timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS sandbox_invoice_state (
+    sandbox_id text NOT NULL,
+    invoice_id text NOT NULL,
+    state      jsonb NOT NULL,
+    touched_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (sandbox_id, invoice_id)
+);
+
+CREATE TABLE IF NOT EXISTS sandbox_orders (
+    order_id   text PRIMARY KEY,
+    sandbox_id text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sandbox_orders_sandbox_idx ON sandbox_orders (sandbox_id);
+
+CREATE TABLE IF NOT EXISTS sandbox_payments (
+    sandbox_id text NOT NULL,
+    payment_id text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (sandbox_id, payment_id)
+);
+
+CREATE TABLE IF NOT EXISTS sandbox_events (
+    id         bigserial PRIMARY KEY,
+    sandbox_id text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    payload    jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sandbox_events_sandbox_idx ON sandbox_events (sandbox_id, id);
+
+-- What the weekly prune deletes by.
+CREATE INDEX IF NOT EXISTS sandbox_invoice_state_touched_idx ON sandbox_invoice_state (touched_at);
+CREATE INDEX IF NOT EXISTS sandbox_orders_created_idx ON sandbox_orders (created_at);
+CREATE INDEX IF NOT EXISTS sandbox_payments_created_idx ON sandbox_payments (created_at);
+CREATE INDEX IF NOT EXISTS sandbox_events_created_idx ON sandbox_events (created_at);
 """
 
 _pool_lock = threading.Lock()
@@ -519,3 +556,254 @@ def reset_live_spend_for_tests() -> None:
         _visitor_spend.clear()
         _daily_spend.clear()
         _reservations.clear()
+
+
+# -------------------------------------------------------------------- visitor sandboxes
+#
+# A public visitor's pay, promise and dispute land here, never in `invoice_runtime` or
+# `audit_events`: those are the operator's state and an input to the agent's decisions, and
+# one visitor's payment must not change the demo the next visitor sees. Separate tables
+# rather than tagged rows in the shared ones, because these expire after a week and the
+# audit log is append-only, and because public traffic must not grow the log the envelope
+# folds in full on every decision.
+#
+# Same layout as the spend ledger: each Postgres statement sits beside its in-memory twin.
+# Without DATABASE_URL the twin is process memory - ephemeral, per instance, gone on restart
+# - which is fine for local development and the test suite and nothing else.
+
+SANDBOX_TTL_SECONDS = 7 * 24 * 60 * 60
+# Pruning rides on writes rather than a cron (there is none on serverless), at most this
+# often per process. The DELETE is idempotent, so two instances pruning at once is harmless.
+_SANDBOX_PRUNE_INTERVAL_SECONDS = 10 * 60
+
+_sandbox_lock = threading.Lock()
+_sandbox_invoices: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
+_sandbox_orders: dict[str, tuple[float, str]] = {}
+_sandbox_payments: dict[tuple[str, str], float] = {}
+_sandbox_events: dict[str, list[tuple[float, dict[str, Any]]]] = {}
+# None until the first prune. Not 0.0: time.monotonic() counts from an unspecified point
+# (boot, on Linux), so a host up for under the interval would never prune.
+_last_sandbox_prune: float | None = None
+
+
+def _as_stored(value: dict[str, Any]) -> dict[str, Any]:
+    """What a jsonb round trip returns, so both modes hand back the same shapes."""
+    return json.loads(json.dumps(value, ensure_ascii=False, default=str))
+
+
+def prune_sandboxes(now: float | None = None) -> None:
+    """Delete every sandbox row older than SANDBOX_TTL_SECONDS. Idempotent.
+
+    `now` (epoch seconds) is for the in-memory twin's tests; Postgres uses its own clock.
+    """
+    if not is_enabled():
+        cutoff = (time.time() if now is None else now) - SANDBOX_TTL_SECONDS
+        with _sandbox_lock:
+            for key in [k for k, (ts, _) in _sandbox_invoices.items() if ts < cutoff]:
+                del _sandbox_invoices[key]
+            for key in [k for k, (ts, _) in _sandbox_orders.items() if ts < cutoff]:
+                del _sandbox_orders[key]
+            for key in [k for k, ts in _sandbox_payments.items() if ts < cutoff]:
+                del _sandbox_payments[key]
+            for sandbox_id in list(_sandbox_events):
+                kept = [row for row in _sandbox_events[sandbox_id] if row[0] >= cutoff]
+                if kept:
+                    _sandbox_events[sandbox_id] = kept
+                else:
+                    del _sandbox_events[sandbox_id]
+        return
+    ttl = (SANDBOX_TTL_SECONDS,)
+    pool = _connect()
+    with pool.connection() as conn:
+        conn.execute(
+            "DELETE FROM sandbox_invoice_state WHERE touched_at < now() - make_interval(secs => %s)",
+            ttl,
+        )
+        conn.execute(
+            "DELETE FROM sandbox_orders WHERE created_at < now() - make_interval(secs => %s)", ttl
+        )
+        conn.execute(
+            "DELETE FROM sandbox_payments WHERE created_at < now() - make_interval(secs => %s)", ttl
+        )
+        conn.execute(
+            "DELETE FROM sandbox_events WHERE created_at < now() - make_interval(secs => %s)", ttl
+        )
+
+
+def _maybe_prune_sandboxes() -> None:
+    global _last_sandbox_prune
+    now = time.monotonic()
+    if _last_sandbox_prune is not None and now - _last_sandbox_prune < _SANDBOX_PRUNE_INTERVAL_SECONDS:
+        return
+    _last_sandbox_prune = now
+    try:
+        prune_sandboxes()
+    except Exception:
+        # Soft on purpose: pruning is housekeeping riding on a visitor's write, and that
+        # write should not fail because of it. The next interval retries.
+        logger.warning("sandbox prune failed; retrying next interval", exc_info=True)
+
+
+def load_sandbox_invoices(sandbox_id: str) -> dict[str, dict[str, Any]]:
+    """One sandbox's runtime overlay, keyed by invoice id."""
+    if not is_enabled():
+        with _sandbox_lock:
+            return {
+                invoice_id: _as_stored(state)
+                for (owner, invoice_id), (_, state) in _sandbox_invoices.items()
+                if owner == sandbox_id
+            }
+    pool = _connect()
+    with pool.connection() as conn:
+        rows = conn.execute(
+            "SELECT invoice_id, state FROM sandbox_invoice_state WHERE sandbox_id = %s",
+            (sandbox_id,),
+        ).fetchall()
+    return {row[0]: row[1] for row in rows}
+
+
+def save_sandbox_invoice(sandbox_id: str, invoice_id: str, state: dict[str, Any]) -> None:
+    """Upsert one invoice's runtime state in one sandbox. Bounded by the ledger's invoices."""
+    _maybe_prune_sandboxes()
+    if not is_enabled():
+        with _sandbox_lock:
+            _sandbox_invoices[(sandbox_id, invoice_id)] = (time.time(), _as_stored(state))
+        return
+    pool = _connect()
+    with pool.connection() as conn:
+        conn.execute(
+            "INSERT INTO sandbox_invoice_state (sandbox_id, invoice_id, state) "
+            "VALUES (%s, %s, %s) ON CONFLICT (sandbox_id, invoice_id) "
+            "DO UPDATE SET state = EXCLUDED.state, touched_at = now()",
+            (sandbox_id, invoice_id, json.dumps(state, default=str)),
+        )
+
+
+def count_sandbox_orders(sandbox_id: str) -> int:
+    if not is_enabled():
+        with _sandbox_lock:
+            return sum(1 for _, owner in _sandbox_orders.values() if owner == sandbox_id)
+    pool = _connect()
+    with pool.connection() as conn:
+        row = conn.execute(
+            "SELECT count(*) FROM sandbox_orders WHERE sandbox_id = %s", (sandbox_id,)
+        ).fetchone()
+    return int(row[0]) if row else 0
+
+
+def map_sandbox_order(order_id: str, sandbox_id: str) -> None:
+    """Remember which sandbox created a Razorpay order, for the webhook to route by.
+
+    Server-side and written before the order id reaches the browser, so the routing never
+    rests on anything the client or the payment's notes could carry.
+    """
+    _maybe_prune_sandboxes()
+    if not is_enabled():
+        with _sandbox_lock:
+            _sandbox_orders.setdefault(order_id, (time.time(), sandbox_id))
+        return
+    pool = _connect()
+    with pool.connection() as conn:
+        conn.execute(
+            "INSERT INTO sandbox_orders (order_id, sandbox_id) VALUES (%s, %s) "
+            "ON CONFLICT (order_id) DO NOTHING",
+            (order_id, sandbox_id),
+        )
+
+
+def sandbox_for_order(order_id: str) -> str | None:
+    """The sandbox that created this order, or None for an operator's (shared) order."""
+    if not is_enabled():
+        with _sandbox_lock:
+            held = _sandbox_orders.get(order_id)
+        return held[1] if held else None
+    pool = _connect()
+    with pool.connection() as conn:
+        row = conn.execute(
+            "SELECT sandbox_id FROM sandbox_orders WHERE order_id = %s", (order_id,)
+        ).fetchone()
+    return row[0] if row else None
+
+
+def claim_sandbox_payment(sandbox_id: str, payment_id: str) -> bool:
+    """The sandbox's replay guard: False if this capture was already applied in it.
+
+    A primary key and ON CONFLICT, not the shared path's INSERT ... WHERE NOT EXISTS, which
+    has no row to lock and so lets two concurrent redeliveries both through.
+    """
+    _maybe_prune_sandboxes()
+    if not is_enabled():
+        with _sandbox_lock:
+            if (sandbox_id, payment_id) in _sandbox_payments:
+                return False
+            _sandbox_payments[(sandbox_id, payment_id)] = time.time()
+            return True
+    pool = _connect()
+    with pool.connection() as conn:
+        row = conn.execute(
+            "INSERT INTO sandbox_payments (sandbox_id, payment_id) VALUES (%s, %s) "
+            "ON CONFLICT DO NOTHING RETURNING payment_id",
+            (sandbox_id, payment_id),
+        ).fetchone()
+    return row is not None
+
+
+def count_sandbox_events(sandbox_id: str) -> int:
+    if not is_enabled():
+        with _sandbox_lock:
+            return len(_sandbox_events.get(sandbox_id, ()))
+    pool = _connect()
+    with pool.connection() as conn:
+        row = conn.execute(
+            "SELECT count(*) FROM sandbox_events WHERE sandbox_id = %s", (sandbox_id,)
+        ).fetchone()
+    return int(row[0]) if row else 0
+
+
+def append_sandbox_event(sandbox_id: str, entry: dict[str, Any], cap: int) -> bool:
+    """Append one audit row to a sandbox, unless it already holds `cap`. False if refused.
+
+    The cap is checked inside the INSERT, so it holds to within a row or two under
+    concurrency, which is all a per-visitor bound needs.
+    """
+    _maybe_prune_sandboxes()
+    if not is_enabled():
+        with _sandbox_lock:
+            rows = _sandbox_events.setdefault(sandbox_id, [])
+            if len(rows) >= cap:
+                return False
+            rows.append((time.time(), _as_stored(entry)))
+            return True
+    pool = _connect()
+    with pool.connection() as conn:
+        row = conn.execute(
+            "INSERT INTO sandbox_events (sandbox_id, payload) SELECT %s, %s "
+            "WHERE (SELECT count(*) FROM sandbox_events WHERE sandbox_id = %s) < %s "
+            "RETURNING id",
+            (sandbox_id, json.dumps(entry, ensure_ascii=False, default=str), sandbox_id, cap),
+        ).fetchone()
+    return row is not None
+
+
+def read_sandbox_events(sandbox_id: str) -> list[dict[str, Any]]:
+    """One sandbox's audit rows, oldest first."""
+    if not is_enabled():
+        with _sandbox_lock:
+            return [_as_stored(row) for _, row in _sandbox_events.get(sandbox_id, ())]
+    pool = _connect()
+    with pool.connection() as conn:
+        rows = conn.execute(
+            "SELECT payload FROM sandbox_events WHERE sandbox_id = %s ORDER BY id", (sandbox_id,)
+        ).fetchall()
+    return [row[0] for row in rows]
+
+
+def reset_sandboxes_for_tests() -> None:
+    """Clear the in-memory sandboxes."""
+    global _last_sandbox_prune
+    with _sandbox_lock:
+        _sandbox_invoices.clear()
+        _sandbox_orders.clear()
+        _sandbox_payments.clear()
+        _sandbox_events.clear()
+    _last_sandbox_prune = None
