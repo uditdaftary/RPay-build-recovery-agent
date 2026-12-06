@@ -196,7 +196,7 @@ Permitted by the frame. Press to pull the lever.
       <ol class="story__steps">
         <li class="step" data-step="1">
           <h3>One debtor enters</h3>
-          <p>{{ debtor.name }} has one open invoice with {{ debtor.supplier }}: {{ debtor.invoice_id }}, ₹{{ amount }}, {{ debtor.days_overdue }} days past due. The agent reads the account through the agent view only. The hidden behaviour of the simulated buyer never reaches it.</p>
+          <p>{{ debtor.name }} has {{ debtor.invoice_count }} open invoice{{ '' if debtor.invoice_count == 1 else 's' }} with {{ debtor.supplier }}{% if debtor.invoice_count == 1 %}: {% else %}. The route follows {% endif %}{{ debtor.invoice_id }}, ₹{{ amount }}, {{ debtor.days_overdue }} days past due. The agent reads the account through the agent view only. The hidden behaviour of the simulated buyer never reaches it.</p>
           <div class="step__panel case">{{ panel(1) }}</div>
         </li>
         <li class="step" data-step="2">
@@ -284,7 +284,7 @@ Permitted by the frame. Press to pull the lever.
         <ul class="evidence__list">
           <li>The calendar sends a legal notice to {{ offline.calendar_distribution.get('ESCALATE', 0) }} of {{ offline.debtors }} debtors. The agent sends {{ offline.agent_distribution.get('ESCALATE', 0) }}.</li>
           <li>The agent contacts {{ offline.agent_touches }} of {{ offline.debtors }} debtors. The calendar contacts {{ offline.calendar_touches }}.</li>
-          <li>{{ offline.matrix_agent_wins }} of {{ offline.matrix_total }} hard cases are agent wins. The other is a deferral to a human, not a win.</li>
+          <li>{{ offline.matrix_agent_wins }} of {{ offline.matrix_total }} hard cases are agent wins. The rest are deferrals to a human, not wins.</li>
         </ul>
         <h4>Where it falls short</h4>
         <ul class="evidence__list">
