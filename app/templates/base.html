@@ -46,7 +46,8 @@
     <p id="live-status" class="live-status" data-state="{{ live.state }}" title="Live Gemini decisions are charged to this visit's budget. When it is off, decisions come from the offline stand-in.">
       <span class="live-status__lamp" aria-hidden="true"></span>
       <span class="live-status__text">Live model {{ live.state }}</span>
-      {% if live.remaining_usd is not none %}<span class="live-status__budget">USD {{ '%.2f' | format(live.remaining_usd) }} left</span>{% endif %}
+      {# A balance beside "off" only helps when it is why it is off (nothing left); otherwise the model is simply not configured. #}
+      {% if live.remaining_usd is not none and (live.on or live.remaining_usd <= 0) %}<span class="live-status__budget">USD {{ '%.2f' | format(live.remaining_usd) }} left</span>{% endif %}
     </p>
   </div>
 </nav>

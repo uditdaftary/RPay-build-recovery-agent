@@ -164,7 +164,20 @@ def test_the_nav_says_live_is_off_when_a_visitor_cannot_use_it(monkeypatch):
     )
     status = _status()
     assert status["data-state"] == "off"
+    # Off because the budget is used up: the balance is the reason, so it is shown.
     assert "Live model off" in status.get_text(" ", strip=True)
+    assert "USD 0.00 left" in status.get_text(" ", strip=True)
+
+
+def test_the_nav_hides_a_balance_when_live_is_off_for_another_reason(monkeypatch):
+    # No model configured: budget remains but cannot be spent, so "USD 0.15 left" would mislead.
+    monkeypatch.setattr(
+        "app.server.llm.budget_status",
+        lambda visitor_id: {"live_available": False, "remaining_usd": 0.15},
+    )
+    status = _status()
+    assert status["data-state"] == "off"
+    assert "left" not in status.get_text(" ", strip=True)
 
 
 def test_an_operator_is_uncapped_so_the_nav_shows_no_remaining_figure(monkeypatch):
