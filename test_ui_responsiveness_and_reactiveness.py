@@ -29,9 +29,14 @@ from app.server import (
 
 _store_off = None
 
-# Linked from the home page before the routes exist: the demo-gate PR adds them. Only a 404
-# on these two is tolerated, so once they exist the check applies to them like any other link.
+# Linked from the home page before the routes exist: the demo-gate PR adds them. A 404 on
+# these two is tolerated only while the route is not registered, so the check tightens on
+# its own the moment the route lands and nothing has to remember to remove an exemption.
 PENDING_ROUTES = frozenset({"/demo", "/app"})
+
+
+def route_registered(path: str) -> bool:
+    return any(getattr(route, "path", None) == path for route in app.routes)
 
 
 def setUpModule():
@@ -79,7 +84,7 @@ class TestUIResponsivenessAndReactiveness(unittest.TestCase):
         hero = soup.find(class_="hero")
         self.assertIsNotNone(hero, "Missing .hero section on landing page")
 
-    @pytest.mark.skip(reason="moves to /app in the demo-gate PR")
+    @pytest.mark.skipif(not route_registered("/app"), reason="/app is added by the demo-gate PR")
     def test_app_page_lists_the_demo_invoices(self):
         """The invoice list left the home page for /app, which does not exist yet."""
         response = self.client.get("/app")
@@ -244,7 +249,7 @@ class TestNavigationAndDoorContracts(unittest.TestCase):
             # /operator is 401 without a key, which is correct; only a 404 means the
             # page points at something that does not exist.
             status = self.client.get(href).status_code
-            if href in PENDING_ROUTES and status == 404:
+            if href in PENDING_ROUTES and not route_registered(href) and status == 404:
                 continue
             self.assertNotEqual(status, 404, f"{href} is linked but 404s")
 
