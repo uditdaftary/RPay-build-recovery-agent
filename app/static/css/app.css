@@ -493,7 +493,9 @@
   justify-content: space-between;
 }
 
-.demo-controls[hidden] {
+/* .btn sets display, which beats the hidden attribute. demo.js hides Next on the last step. */
+.demo-controls[hidden],
+.demo-controls [hidden] {
   display: none;
 }
 

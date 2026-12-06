@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import fields
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -356,3 +357,11 @@ def test_entering_goes_to_the_page_the_visitor_was_headed_for(target):
 def test_entering_never_redirects_anywhere_but_a_gated_page(target):
     response = TestClient(app).post("/demo/enter", params={"next": target}, follow_redirects=False)
     assert response.headers["location"] == "/app"
+
+
+def test_the_stylesheet_lets_the_hidden_attribute_hide_the_controls_the_script_hides():
+    # demo.js sets hidden on the Next button at the last step. .btn sets display, which beats
+    # the attribute unless a rule says otherwise, so Next stayed on screen at step 6. No DOM
+    # assertion sees it: the attribute is present either way.
+    css = (Path(__file__).parent / "app" / "static" / "css" / "app.css").read_text(encoding="utf-8")
+    assert re.search(r"\.demo-controls \[hidden\][^{]*\{[^}]*display:\s*none", css)
