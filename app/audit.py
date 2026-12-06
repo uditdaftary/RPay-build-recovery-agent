@@ -109,6 +109,16 @@ def record(event: str, **fields: Any) -> dict[str, Any]:
         "event": event,
         **fields,
     }
+    if _current_event_log.get() is None and _current_audit_dir.get() is None:
+        # A visitor's rows go to their sandbox, never to this log: it is the operator's
+        # record and an input to every decision. An isolated run's override (checked first)
+        # still wins, so the benchmark's log never sees a sandbox.
+        from app import sandbox
+
+        scope = sandbox.current()
+        if scope is not None:
+            sandbox.record(scope, entry)
+            return entry
     if _use_database():
         from app import store
 

@@ -26,6 +26,7 @@ import tempfile
 from contextlib import contextmanager
 from datetime import date, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 from app import audit, llm
 from app.baseline import decide_baseline, run_baseline_batch, rung_for_days
@@ -558,11 +559,27 @@ def test_history_as_of_takes_the_later_clock() -> None:
     print("ok  the audit fold follows the later of the two clocks")
 
 
-def test_resolution_endpoints_share_one_state_gate() -> None:
-    """A dispute closes the payment and promise doors, and money asks are bounded."""
+# The door tests below assert on shared `INVOICES`, so they run as the operator: a visitor's
+# writes land in their own sandbox and never reach it (see test_visitor_sandbox.py).
+_OPERATOR_TEST_KEY = "decisions-operator-key"
+
+
+@contextmanager
+def _operator_client():
     from fastapi.testclient import TestClient
 
-    from app.server import INVOICES, app
+    from app.server import app
+
+    with patch.dict(os.environ, {"OPERATOR_API_KEY": _OPERATOR_TEST_KEY}), TestClient(
+        app, headers={"X-Operator-Key": _OPERATOR_TEST_KEY}
+    ) as client:
+        yield client
+
+
+def test_resolution_endpoints_share_one_state_gate() -> None:
+    """A dispute closes the payment and promise doors, and money asks are bounded."""
+
+    from app.server import INVOICES
 
     # A real ledger invoice, since the surface is ledger-backed now. Any plain overdue one
     # exercises the shared state gate; a distinct one from the promise test avoids coupling.
@@ -570,7 +587,7 @@ def test_resolution_endpoints_share_one_state_gate() -> None:
     original = dict(INVOICES[token])
     due = (business_today() + timedelta(days=7)).isoformat()
     try:
-        with TestClient(app) as client:
+        with _operator_client() as client:
             invoice_paise = INVOICES[token]["amount_paise"]
             # 0 is an answer, not a silence: refused, never read as "the whole invoice".
             zero = client.post("/api/create-order", json={"token": token, "amount_paise": 0})
@@ -667,9 +684,8 @@ def test_promise_endpoint_answers_instead_of_ignoring() -> None:
     Returning `{"ok": true}` for a commitment the decision engine has already decided to
     ignore is the confirm-shaming shape the strategist prompt forbids, pointed at the debtor.
     """
-    from fastapi.testclient import TestClient
 
-    from app.server import INVOICES, app
+    from app.server import INVOICES
 
     # A distinct ledger invoice from the state-gate test, so the two do not share promise
     # windows on the same debtor.
@@ -684,7 +700,7 @@ def test_promise_endpoint_answers_instead_of_ignoring() -> None:
         )
 
     try:
-        with TestClient(app) as client:
+        with _operator_client() as client:
             assert promise(7).status_code == 200, "a first payment date was refused"
 
             pushed = promise(30)
