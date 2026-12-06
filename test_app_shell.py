@@ -12,7 +12,10 @@ import re
 from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
-from app.server import app, demo_tokens, plain_enums, templates
+from app.server import DEMO_DONE_COOKIE, app, demo_tokens, plain_enums, templates
+
+# A visitor who has finished the demo. The gated pages redirect everyone else.
+DEMO_SEEN = {DEMO_DONE_COOKIE: "1"}
 
 ENUM_TOKEN = re.compile(r"\b[A-Z]+_[A-Z_]+\b")
 
@@ -73,7 +76,7 @@ def _app_page(client: TestClient, path: str = "/app") -> BeautifulSoup:
 
 
 def test_the_app_home_labels_the_ledger_as_synthetic_and_lists_chaseable_invoices():
-    soup = _app_page(TestClient(app))
+    soup = _app_page(TestClient(app, cookies=DEMO_SEEN))
     assert soup.find("h1").get_text(strip=True) == "App"
     text = soup.get_text(" ", strip=True)
     assert "Synthetic seeded ledger" in text
@@ -88,7 +91,7 @@ def test_the_app_home_labels_the_ledger_as_synthetic_and_lists_chaseable_invoice
 
 
 def test_every_internal_link_on_the_app_home_resolves():
-    client = TestClient(app)
+    client = TestClient(app, cookies=DEMO_SEEN)
     soup = _app_page(client)
     for href in {a["href"] for a in soup.find_all("a", href=True) if a["href"].startswith("/")}:
         assert client.get(href.split("?")[0]).status_code != 404, href
@@ -96,9 +99,9 @@ def test_every_internal_link_on_the_app_home_resolves():
 
 def test_the_app_home_carries_a_verified_operator_key_and_never_an_unverified_one(monkeypatch):
     monkeypatch.setenv("OPERATOR_API_KEY", "app-shell-key")
-    verified = _app_page(TestClient(app), "/app?key=app-shell-key")
+    verified = _app_page(TestClient(app, cookies=DEMO_SEEN), "/app?key=app-shell-key")
     hrefs = {a["href"] for a in verified.find_all("a", href=True)}
     assert "/operator?key=app-shell-key" in hrefs and "/results?key=app-shell-key" in hrefs
 
-    forged = TestClient(app).get("/app?key=not-the-key")
+    forged = TestClient(app, cookies=DEMO_SEEN).get("/app?key=not-the-key")
     assert "not-the-key" not in forged.text

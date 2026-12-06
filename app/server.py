@@ -1012,13 +1012,15 @@ class ReviewActionRequest(BaseModel):
 
 
 @app.get("/operator", response_class=HTMLResponse)
-def operator_dashboard(request: Request) -> HTMLResponse:
-    """The operator console. Readable by anyone; only a key holder can act on it.
+def operator_dashboard(request: Request) -> Response:
+    """The operator console. Readable by anyone who has seen the demo; only a key holder can act.
 
     Without a key the page is a read-only view with contact details redacted. Every control
     on it posts to a route behind `verify_operator_auth`, so rendering the buttons to a
     visitor grants nothing; `is_operator` lets the template say so.
     """
+    if (gate := _demo_gate(request)) is not None:
+        return gate
     operator_key = verified_operator_key(request)
     is_operator = operator_key is not None
     # Bounded at the source for everyone, key or not: a window of one row per debtor and a
@@ -1429,8 +1431,10 @@ def results_page(
     seed: int = 42,
     as_of: str = "2026-08-26",
     live_llm: bool = False,
-) -> HTMLResponse:
+) -> Response:
     """Render counterfactual benchmark evaluation dashboard."""
+    if (gate := _demo_gate(request)) is not None:
+        return gate
     # Shape before authorisation; see the note on the JSON endpoint.
     try:
         if as_of:
@@ -1559,12 +1563,14 @@ def _doors_refuse_visitor(request: Request) -> bool:
 
 
 @app.get("/app", response_class=HTMLResponse)
-def app_home(request: Request) -> HTMLResponse:
+def app_home(request: Request) -> Response:
     """The invoice list and the way into the operator console and the results.
 
     Rows come through `_lookup_invoice` so a visitor sees their own sandbox's state, not the
     operator's.
     """
+    if (gate := _demo_gate(request)) is not None:
+        return gate
     rows = []
     for token in demo_tokens():
         invoice = _lookup_invoice(token)
@@ -1604,6 +1610,22 @@ DEFAULT_AFTER_DEMO = "/app"
 def _gated_destination(raw: str | None) -> str:
     """Where to go after the demo: `raw` if it is one of the gated pages, else the app home."""
     return raw if raw is not None and raw in GATED_PAGES else DEFAULT_AFTER_DEMO
+
+
+def _demo_gate(request: Request) -> RedirectResponse | None:
+    """303 to the demo for a visitor who has not been through it, else None.
+
+    Called at the top of the three gated page handlers rather than run as middleware, so the
+    pages that must never be gated (`/`, `/demo`, `/r/*`, `/api/*`, `/health`, static files)
+    are outside it by construction and no path-matching list can drift out from under them.
+    An operator key opens the pages without the cookie. Redirects carry only the page path
+    from GATED_PAGES, never the request's own query string or any caller-supplied value.
+    """
+    if request.cookies.get(DEMO_DONE_COOKIE) == "1" or verified_operator_key(request) is not None:
+        return None
+    path = request.url.path
+    target = _gated_destination(path)
+    return RedirectResponse(f"/demo?next={quote(target, safe='/')}", status_code=303)
 
 
 def _demo_case_view(case: demo.DemoCase) -> dict[str, Any]:

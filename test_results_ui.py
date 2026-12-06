@@ -4,12 +4,13 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app.server import app
+from app.server import DEMO_DONE_COOKIE, app
 
 
 class TestResultsUIAndAPI(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(app)
+        # The gated pages send a visitor who has not seen the demo to /demo.
+        self.client = TestClient(app, cookies={DEMO_DONE_COOKIE: "1"})
 
     def test_get_api_results_structure_and_metrics(self):
         response = self.client.get("/api/results?seed=42")

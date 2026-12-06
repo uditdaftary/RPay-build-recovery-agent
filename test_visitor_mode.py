@@ -26,7 +26,7 @@ from app import audit, config, llm, store
 from app.envelope import Channel, Language, Tone
 from app.messages import DraftedMessage
 from app.operator import _REVIEW_QUEUE, is_kill_switch_active, queue_for_review, set_kill_switch
-from app.server import VISITOR_COOKIE, app
+from app.server import DEMO_DONE_COOKIE, VISITOR_COOKIE, app
 from run_experiment import _deterministic_mock_llm, run_experiment
 
 OPERATOR_KEY = "visitor-mode-operator-key"
@@ -283,7 +283,7 @@ def test_the_visitor_export_is_bounded_to_the_newest_events():
 def test_the_visitor_queue_is_bounded_and_counted():
     for n in range(30):
         _queue_item(debtor_id=f"DEB-{300 + n}")
-    client = TestClient(app)
+    client = TestClient(app, cookies={DEMO_DONE_COOKIE: "1"})
 
     visitor = client.get("/api/operator/queue").json()
     assert (len(visitor["queue"]), visitor["queue_total"], visitor["queue_limit"]) == (25, 30, 25)
