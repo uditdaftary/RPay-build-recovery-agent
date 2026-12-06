@@ -50,6 +50,29 @@ Permitted by the frame. Press to pull the lever.
 {% set chosen = (levers | selectattr('chosen') | first) %}
 {% set free_levers = levers | rejectattr('locked') | list %}
 {% set amount = amount_display %}
+{# What a pulled lever says about itself. home.js reads both from the frame, so the words
+   live here once. The lever the agent threw is rendered pulled, so the page opens on the
+   decision rather than on a frame at rest. #}
+{% set pulled_text = 'Pulled. The agent did not throw this lever. Press to return it.' %}
+{% set thrown_text = 'Pulled. This is the lever the agent threw. The route is lit to the resolution page. Press to return it.' %}
+
+{# The readout for one lever: why it is locked, or that it is free, or that it was thrown. #}
+{% macro detail(lever) -%}
+{%- if lever.locked -%}
+<p class="readout__title">{{ strategy_plate(lever.strategy) }} <span class="plate plate-lock">Locked</span></p>
+<p>{{ lever.grounds | length }} guardrail{{ '' if lever.grounds | length == 1 else 's' }} hold{{ 's' if lever.grounds | length == 1 else '' }} this lever. The model cannot unlock {{ 'it' if lever.grounds | length == 1 else 'them' }}.</p>
+<ul class="readout__grounds">
+  {% for ground in lever.grounds %}<li>{{ ground.text }}</li>{% endfor %}
+</ul>
+{%- elif lever.chosen -%}
+<p class="readout__title">{{ strategy_plate(lever.strategy) }} <span class="plate plate-route-solid">Thrown</span></p>
+<p>The frame allows this lever, and it is the one the agent threw. {{ decision.reasoning }}</p>
+<p class="text-muted">{{ label('channel', decision.channel) }} to {{ debtor.name }}, {{ decision.tone }} tone.{% if resolution_href %} <a href="{{ resolution_href }}">Open the resolution page</a>.{% endif %}</p>
+{%- else -%}
+<p class="readout__title">{{ strategy_plate(lever.strategy) }} <span class="plate plate-quiet">Free</span></p>
+<p>The frame allows this lever{% if lever.review_first %}, with human review before it acts{% endif %}. For this debtor the agent threw {{ label('strategy', chosen.strategy) }} instead.</p>
+{%- endif -%}
+{%- endmacro %}
 
 {# ------------------------------------------------------------------ hero #}
 <section class="hero" id="hero" aria-labelledby="hero-title" data-scrub-section="hero">
@@ -64,11 +87,14 @@ Permitted by the frame. Press to pull the lever.
       </div>
     </div>
 
-    <div class="frame" id="frame" role="group" aria-label="Interlocking frame for one debtor">
+    <div class="frame is-routed" id="frame" role="group" aria-label="Interlocking frame for one debtor"
+         data-text-pulled="{{ pulled_text }}" data-text-thrown="{{ thrown_text }}">
       <p class="frame__case">
         <span class="plate plate-quiet">Offline, seed {{ seed }}, synthetic ledger</span>
         <span class="frame__debtor"><strong>{{ debtor.name }}</strong> owes {{ debtor.supplier }} ₹{{ amount }} on {{ debtor.invoice_id }}, {{ debtor.days_overdue }} days past due. Invoice state: {{ label('state', debtor.invoice_state) | lower }}.</span>
       </p>
+
+      <p class="frame__verdict"><strong>The agent threw {{ label('strategy', chosen.strategy) }}.</strong> {{ locked_count }} of {{ levers | length }} levers are locked.</p>
 
       <div class="track" id="track" aria-hidden="true">
         <span class="track__station">Debtor</span>
@@ -82,14 +108,14 @@ Permitted by the frame. Press to pull the lever.
 
       <ul class="levers" role="list">
         {% for lever in levers %}
-        <li class="levers__item" data-lever-item="{{ lever.strategy }}" data-state="{{ 'locked' if lever.locked else 'free' }}" data-pull="rest">
+        <li class="levers__item{{ ' is-current' if lever.chosen }}" data-lever-item="{{ lever.strategy }}" data-state="{{ 'locked' if lever.locked else 'free' }}" data-pull="{{ 'thrown' if lever.chosen else 'rest' }}">
           <span class="lever__feeder" aria-hidden="true"><span class="lever__lamp"></span></span>
           <button type="button" class="lever"
                   data-lever="{{ lever.strategy }}"
                   {% if lever.chosen %}data-chosen{% endif %}
                   aria-describedby="lever-{{ lever.number }}-state"
                   aria-controls="readout"
-                  {% if lever.locked %}aria-disabled="true"{% else %}aria-pressed="false"{% endif %}>
+                  {% if lever.locked %}aria-disabled="true"{% else %}aria-pressed="{{ 'true' if lever.chosen else 'false' }}"{% endif %}>
             <span class="lever__guard" aria-hidden="true">
               {% if lever.locked %}
               <span class="plate plate-lock">{{ lever.grounds[0].label }}</span>
@@ -100,34 +126,22 @@ Permitted by the frame. Press to pull the lever.
             <span class="plate plate-brass lever__number" aria-hidden="true">{{ lever.number }}</span>
             <span class="lever__name">{{ strategy_plate(lever.strategy) }}</span>
           </button>
-          <span class="sr-only" id="lever-{{ lever.number }}-state" data-lever-state>{{ lever_state_text(lever) }}</span>
+          <span class="sr-only" id="lever-{{ lever.number }}-state" data-lever-state data-rest-text="{{ lever_state_text(lever) }}">{{ thrown_text if lever.chosen else lever_state_text(lever) }}</span>
         </li>
         {% endfor %}
       </ul>
 
       <div class="readout" id="readout" role="status" aria-live="polite" aria-atomic="true">
-        <p>{{ locked_count }} of {{ levers | length }} levers are locked for this debtor. Pull any lever to see why it is locked, or free.</p>
-        <p class="text-muted">A red lamp means the frame holds the lever. The blue plate names the guardrail. The lever the agent throws lights the route in amber.</p>
+        {{ detail(chosen) }}
       </div>
 
       <div hidden>
-        {% for lever in levers %}
-        <div data-detail="{{ lever.strategy }}">
-          {% if lever.locked %}
-          <p class="readout__title">{{ strategy_plate(lever.strategy) }} <span class="plate plate-lock">Locked</span></p>
-          <p>{{ lever.grounds | length }} guardrail{{ '' if lever.grounds | length == 1 else 's' }} hold{{ 's' if lever.grounds | length == 1 else '' }} this lever. The model cannot unlock {{ 'it' if lever.grounds | length == 1 else 'them' }}.</p>
-          <ul class="readout__grounds">
-            {% for ground in lever.grounds %}<li>{{ ground.text }}</li>{% endfor %}
-          </ul>
-          {% elif lever.chosen %}
-          <p class="readout__title">{{ strategy_plate(lever.strategy) }} <span class="plate plate-route-solid">Thrown</span></p>
-          <p>The frame allows this lever, and it is the one the agent threw. {{ decision.reasoning }}</p>
-          <p class="text-muted">{{ label('channel', decision.channel) }} to {{ debtor.name }}, {{ decision.tone }} tone.{% if resolution_href %} <a href="{{ resolution_href }}">Open the resolution page</a>.{% endif %}</p>
-          {% else %}
-          <p class="readout__title">{{ strategy_plate(lever.strategy) }} <span class="plate plate-quiet">Free</span></p>
-          <p>The frame allows this lever{% if lever.review_first %}, with human review before it acts{% endif %}. For this debtor the agent threw {{ label('strategy', chosen.strategy) }} instead.</p>
-          {% endif %}
+        <div data-detail="idle">
+          <p>{{ locked_count }} of {{ levers | length }} levers are locked for this debtor. Pull any lever to see why it is locked, or free.</p>
+          <p class="text-muted">A red lamp means the frame holds the lever. The blue plate names the guardrail. The lever the agent throws lights the route in amber.</p>
         </div>
+        {% for lever in levers %}
+        <div data-detail="{{ lever.strategy }}">{{ detail(lever) }}</div>
         {% endfor %}
       </div>
     </div>

@@ -29,17 +29,14 @@
     if (!frame || !readout) return;
 
     var items = Array.prototype.slice.call(frame.querySelectorAll("[data-lever-item]"));
-    var idleContent = Array.prototype.map.call(readout.childNodes, function (node) {
-      return node.cloneNode(true);
-    });
-    var pulled = null; // the free lever currently pulled, thrown or not
-
-    // What each lever's state text said before anything was pulled.
-    var restingText = new Map();
-    items.forEach(function (item) {
-      var stateText = item.querySelector("[data-lever-state]");
-      if (stateText) restingText.set(item, stateText.textContent);
-    });
+    // The page opens on the decision: the server renders the agent's lever thrown and the
+    // route lit, so the script starts from that state rather than from a frame at rest.
+    var pulled =
+      items.filter(function (item) {
+        return item.getAttribute("data-pull") !== "rest";
+      })[0] || null;
+    var thrownText = frame.getAttribute("data-text-thrown");
+    var pulledText = frame.getAttribute("data-text-pulled");
 
     function leverOf(item) {
       return item.querySelector(".lever");
@@ -83,12 +80,9 @@
       }
       if (!stateText) return;
       if (pull === "rest") {
-        stateText.textContent = restingText.get(item);
-      } else if (pull === "thrown") {
-        stateText.textContent =
-          "Pulled. This is the lever the agent threw. The route is lit to the resolution page. Press to return it.";
+        stateText.textContent = stateText.getAttribute("data-rest-text");
       } else {
-        stateText.textContent = "Pulled. The agent did not throw this lever. Press to return it.";
+        stateText.textContent = pull === "thrown" ? thrownText : pulledText;
       }
     }
 
@@ -128,11 +122,7 @@
       if (item.getAttribute("data-pull") !== "rest") {
         release(item);
         setCurrent(null);
-        show(
-          idleContent.map(function (node) {
-            return node.cloneNode(true);
-          })
-        );
+        showDetail("idle");
         return;
       }
 

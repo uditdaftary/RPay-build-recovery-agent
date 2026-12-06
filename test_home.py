@@ -225,18 +225,35 @@ def test_the_page_draws_eight_levers_and_states_each_one(page, context):
             assert not button.has_attr("disabled")
             assert "aria-pressed" not in button.attrs
         else:
-            assert button["aria-pressed"] == "false"
+            # The agent's lever is rendered pulled; every other free lever rests.
+            assert button["aria-pressed"] == ("true" if expected["chosen"] else "false")
         described = page.find(id=button["aria-describedby"])
         assert described is not None and described.get_text(strip=True)
     assert len(page.select("button.lever[data-chosen]")) == 1
 
 
-def test_the_answer_is_not_in_the_resting_markup(page, context):
-    """The visitor finds the thrown lever by pulling it, so no resting text names it."""
-    chosen = next(b for b in page.select("button.lever") if b.has_attr("data-chosen"))
-    resting = page.find(id=chosen["aria-describedby"]).get_text(strip=True)
-    assert resting.startswith("Permitted by the frame")
-    assert "threw" not in resting
+def test_the_page_opens_on_the_decision(page, context):
+    """The strategist's lever is thrown on load and the route is lit, with no script needed."""
+    chosen = context["decision"]["strategy"]
+    thrown = [li for li in page.select("li.levers__item") if li["data-pull"] == "thrown"]
+    assert [li["data-lever-item"] for li in thrown] == [chosen]
+    assert all(li["data-pull"] == "rest" for li in page.select("li.levers__item") if li not in thrown)
+    assert "is-current" in thrown[0]["class"]
+
+    button = thrown[0].select_one("button.lever")
+    assert button.has_attr("data-chosen") and button["aria-pressed"] == "true"
+    assert "threw" in page.find(id=button["aria-describedby"]).get_text(strip=True)
+    assert "is-routed" in page.select_one("#frame")["class"]
+
+    # The caption, computed: which lever, and how many were locked.
+    verdict = page.select_one(".frame__verdict").get_text(" ", strip=True)
+    label = page.select_one(f'li[data-lever-item="{chosen}"] .lever__name').get_text(strip=True)
+    assert f"The agent threw {label}." in verdict
+    assert f"{context['locked_count']} of 8 levers are locked" in verdict
+
+    # The readout opens on the thrown detail, with the strategist's own reasoning.
+    readout = page.select_one("#readout").get_text(" ", strip=True)
+    assert "Thrown" in readout and context["decision"]["reasoning"] in readout
 
 
 def test_a_locked_levers_state_lists_each_guardrail_once(page, context):

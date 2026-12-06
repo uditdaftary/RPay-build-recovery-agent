@@ -104,6 +104,24 @@
   color: var(--text);
 }
 
+/* The decision, stated above the track so it is read before the levers are pulled. */
+.frame__verdict {
+  max-width: none;
+  margin-top: var(--space-3);
+  font-size: var(--step-dense);
+  line-height: var(--leading-dense);
+  color: var(--text-strong);
+}
+
+.frame__verdict::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-2);
+  background: var(--route);
+}
+
 /* The track: a trunk with the debtor entering at one end and the resolution page at the other. */
 .track {
   position: relative;
