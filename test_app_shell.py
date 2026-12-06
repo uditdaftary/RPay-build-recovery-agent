@@ -232,3 +232,14 @@ def test_the_kill_switch_button_is_never_signal_red_in_markup_or_script(
     assert "is-halted" in button["class"] if kill_switch_active else "is-running" in button["class"]
     # The script rewrites the class on a toggle; it must not bring the red back.
     assert 'btn.className = "btn btn-actuator btn-lock' not in html
+
+
+def test_a_scrolling_table_wrapper_is_a_containing_block_for_screen_reader_text():
+    # The invoice links on the app home carry an absolutely positioned "(opens in a new tab)".
+    # Unless the wrapper is positioned, that text sits outside its overflow clip and the page
+    # scrolls sideways on a phone. The markup is identical either way, so only the stylesheet
+    # can be checked here; the width itself was measured in a browser at 390px.
+    from pathlib import Path
+
+    css = (Path(__file__).parent / "app" / "static" / "css" / "app.css").read_text(encoding="utf-8")
+    assert re.search(r"\.table-wrap\s*\{[^}]*position:\s*relative", css)

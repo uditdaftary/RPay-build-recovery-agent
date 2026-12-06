@@ -131,6 +131,14 @@
   margin-top: var(--space-3);
 }
 
+/* ---- Tables inside a scrolling wrapper -------------------------------------
+   .sr-only is absolutely positioned. With no positioned ancestor it sits in the viewport's
+   coordinate space, escapes the wrapper's overflow clip and widens the whole page: the
+   app home's invoice links did exactly that, a 207px sideways scroll at 390px. */
+.table-wrap {
+  position: relative;
+}
+
 /* ---- Page frame helpers ----------------------------------------------------- */
 .page-head {
   margin-bottom: var(--space-6);
