@@ -23,34 +23,6 @@
     margin: var(--space-3) auto var(--space-7);
   }
 
-  .trust-banner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-4);
-    color: var(--text-muted);
-    font-size: var(--step-label);
-    background: var(--ground-deep);
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius);
-  }
-
-  .trust-banner span,
-  .trust-banner svg {
-    vertical-align: middle;
-  }
-
-  .trust-item {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .trust-item svg {
-    color: var(--settled);
-  }
-
   /* Invoice header */
   .invoice-head {
     text-align: center;
@@ -208,28 +180,14 @@
   }
 
   .compliance-note {
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    gap: var(--space-2);
     padding: 0 var(--space-3);
     color: var(--text-muted);
     font-size: var(--step-label);
     line-height: var(--leading-dense);
-  }
-
-  .compliance-note svg {
-    flex-shrink: 0;
-    margin-top: 2px;
+    text-align: center;
   }
 
   @media (max-width: 480px) {
-    .trust-banner {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: var(--space-1);
-    }
-
     .door-header {
       flex-direction: column;
       align-items: flex-start;
@@ -238,17 +196,6 @@
 </style>
 
 <div class="resolution-container">
-  <aside class="trust-banner" aria-label="Portal security verification">
-    <span class="trust-item">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-      <span>Razorpay Verified Enterprise Surface</span>
-    </span>
-    <span class="trust-item">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-      <span>256-bit TLS Encrypted</span>
-    </span>
-  </aside>
-
   <header class="panel invoice-head">
     <h1 class="supplier-name">{{ invoice.supplier }}</h1>
     <div class="invoice-ref">
@@ -307,9 +254,8 @@
         </div>
         <h2 id="pay-heading">Pay now</h2>
       </div>
-      <span class="plate plate-route">Instant settlement</span>
     </div>
-    <p>Settle your balance instantly via UPI (GPay, PhonePe, Paytm), Corporate Netbanking, or Cards. Immediate reconciliation &amp; contact suppression.</p>
+    <p>Pay the balance through Razorpay Checkout.</p>
     <button id="pay" class="btn btn-primary btn-lg"><span id="pay-btn-text">Pay ₹{{ amount_display }}</span></button>
     <div id="pay-status" class="status" role="status" aria-live="polite"></div>
   </section>
@@ -323,9 +269,8 @@
         </div>
         <h2 id="promise-heading">Promise a date</h2>
       </div>
-      <span class="plate plate-quiet">Pause outreach</span>
     </div>
-    <p>Need more time to process? Commit to a specific remittance date. Automated dunning outreach will be paused until your promised date.</p>
+    <p>Need more time? Name the date you will pay. While that date is open, further payment requests are held.</p>
     <div class="action-form">
       <div class="field">
         <label for="promised-date">When will you pay?</label>
@@ -343,18 +288,17 @@
         <div class="door-icon" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
         </div>
-        <h2 id="dispute-heading">Raise an objection / dispute</h2>
+        <h2 id="dispute-heading">Raise an objection</h2>
       </div>
-      <span class="plate plate-lock">MSMED protected</span>
     </div>
-    <p>Rate discrepancy, damaged goods, or TDS withholding reconciliation? Lodge a structured objection to pause statutory interest and route to triage.</p>
+    <p>A rate difference, damaged goods or TDS withheld? Send the reason. It is recorded, follow-up on this invoice stops, and a person picks it up.</p>
     <div class="action-form">
       <div class="field">
         <div class="field-head">
           <label for="dispute-reason">Reason for dispute</label>
           <span id="char-counter" class="field-count">0 / {{ dispute_reason_max }}</span>
         </div>
-        <textarea id="dispute-reason" rows="3" maxlength="{{ dispute_reason_max }}" aria-describedby="char-counter" placeholder="E.g., 10% TDS deducted under Section 194C, short delivery on PO, pricing discrepancy..."></textarea>
+        <textarea id="dispute-reason" rows="3" maxlength="{{ dispute_reason_max }}" aria-describedby="char-counter" placeholder="For example: 10% TDS deducted under Section 194C, short delivery against the PO, a pricing difference."></textarea>
       </div>
       <button id="dispute" class="btn btn-secondary">Submit objection</button>
     </div>
@@ -362,8 +306,7 @@
   </section>
 
   <footer class="compliance-note">
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-    <span>Actioning any of the above options halts automated follow-up communications. Regulated under MSMED Act 2006 guidelines.</span>
+    Paying, naming a date and raising an objection are each recorded against this invoice.
   </footer>
 </div>
 {% endblock %}
@@ -436,8 +379,8 @@
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
             });
-            show("pay-status", "Payment received. Thank you, this invoice is now settled.", true);
-            if (btnTextEl) { btnTextEl.textContent = "Paid & settled"; } else { button.textContent = "Paid & settled"; }
+            show("pay-status", "Payment received. Thank you.", true);
+            if (btnTextEl) { btnTextEl.textContent = "Payment received"; } else { button.textContent = "Payment received"; }
           } catch (err) {
             show("pay-status", "Payment went through but we could not confirm it here. Our team will reconcile it.", false);
             if (btnTextEl) { btnTextEl.textContent = originalText; } else { button.textContent = originalText; }
