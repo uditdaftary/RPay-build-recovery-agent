@@ -160,10 +160,6 @@ class TestDurableState(unittest.TestCase):
             audit.record("test.bounded", seq=i)
         self.assertEqual([e["seq"] for e in store.read_latest_events(3)], [7, 8, 9])
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_sandbox_state_is_namespaced_capped_and_expires(self) -> None:
         """A visitor's sandbox survives a cold start, stays out of shared state, then expires."""
         store.save_sandbox_invoice("sbx-a", "INV-1", {"status": "PROMISED"})
@@ -203,3 +199,7 @@ if __name__ == "__main__":
         self.assertIsNone(store.sandbox_for_order("order_a"))
         self.assertEqual(store.count_sandbox_events("sbx-a"), 0)
         self.assertTrue(store.claim_sandbox_payment("sbx-a", "pay_1"))
+
+
+if __name__ == "__main__":
+    unittest.main()

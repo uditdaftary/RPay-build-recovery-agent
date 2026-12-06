@@ -189,7 +189,7 @@ def test_operator_sees_neither_visitors_writes(backend: FakeGateway) -> None:
 
     assert _invoice_as(None, token)["status"] == "OVERDUE"
     shared = _shared_events()
-    assert not [row for row in shared if row["event"] in VISITOR_EVENTS], shared
+    assert not [row for row in shared if row.get("event") in VISITOR_EVENTS], shared
     assert not [row for row in shared if "sandbox" in row]
     # The fold the agent decides from never sees a visitor's promise.
     debtor_id = server._SHARED_INVOICES[token]["debtor_id"]
@@ -219,7 +219,7 @@ def test_visitor_payment_settles_only_their_sandbox(backend: FakeGateway) -> Non
 
     settled = [r for r in sandbox.read_events(_sandbox_of(alice)) if r["event"] == "settlement.confirmed"]
     assert len(settled) == 1 and settled[0]["payment_id"] == "pay_sbx_full"
-    assert not [r for r in _shared_events() if r["event"].startswith("settlement.")]
+    assert not [r for r in _shared_events() if str(r.get("event")).startswith("settlement.")]
 
 
 def test_redelivered_webhook_is_idempotent_in_the_sandbox(backend: FakeGateway) -> None:
@@ -252,7 +252,8 @@ def test_operator_order_still_settles_shared_state(backend: FakeGateway) -> None
     _post_webhook(_deliver_capture(order_id, owed, "pay_shared_full"))
 
     assert _invoice_as(None, token)["status"] == "PAID"
-    assert [r["event"] for r in _shared_events()].count("settlement.confirmed") == 1
+    # .get: the shared store's payment-claim rows carry no event name in their payload.
+    assert [r.get("event") for r in _shared_events()].count("settlement.confirmed") == 1
     # The pristine ledger is what a visitor sees, whatever the operator has settled.
     assert _invoice_as(_sandbox_of(_visitor()), token)["status"] == "OVERDUE"
 
@@ -276,7 +277,7 @@ def test_visitor_without_identity_is_refused(
         assert response.json()["error"] == sandbox.WRITES_OFF_MESSAGE
     assert backend.orders == [], "the gateway was called for a refused visitor"
     assert _invoice_as(None, token)["status"] == "OVERDUE"
-    assert not [r for r in _shared_events() if r["event"] in VISITOR_EVENTS]
+    assert not [r for r in _shared_events() if r.get("event") in VISITOR_EVENTS]
 
 
 def test_full_sandbox_refuses_door_writes(
