@@ -239,6 +239,15 @@ def test_the_answer_is_not_in_the_resting_markup(page, context):
     assert "threw" not in resting
 
 
+def test_a_locked_levers_state_lists_each_guardrail_once(page, context):
+    """A comma inside a label made three guardrails read as four to a screen reader."""
+    escalate = next(lever for lever in context["levers"] if lever["strategy"] == "ESCALATE")
+    text = page.find(id="lever-7-state").get_text(strip=True)
+    listing = text.split(": ", 1)[1].rsplit(". Press", 1)[0]
+    assert listing.split("; ") == [g["label"] for g in escalate["grounds"]]
+    assert not any("," in ground["label"] for ground in escalate["grounds"])
+
+
 def test_both_calls_to_action_go_where_the_brief_says(page):
     hero = page.select_one("section.hero")
     assert hero.find("a", href="/demo", string="Run the demo")

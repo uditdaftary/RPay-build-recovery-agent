@@ -41,7 +41,7 @@
 
 {% macro lever_state_text(lever) -%}
 {%- if lever.locked -%}
-Locked by the frame. {{ lever.grounds | length }} guardrail{{ '' if lever.grounds | length == 1 else 's' }}: {{ lever.grounds | map(attribute='label') | join(', ') }}. Press to try the lever.
+Locked by the frame. {{ lever.grounds | length }} guardrail{{ '' if lever.grounds | length == 1 else 's' }}: {{ lever.grounds | map(attribute='label') | join('; ') }}. Press to try the lever.
 {%- else -%}
 Permitted by the frame. Press to pull the lever.
 {%- endif -%}

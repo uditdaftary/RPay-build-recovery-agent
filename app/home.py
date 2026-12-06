@@ -68,7 +68,7 @@ _GUARDRAIL_LABELS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"escalations already sent", "Escalation ceiling"),
         (r"open promise", "Promise running"),
         (r"too small", "Balance too small"),
-        (r"trader", "Trader, outside MSMED"),
+        (r"trader", "Trader outside MSMED"),
         (r"udyam|msmed", "Outside MSMED"),
         (r"unknown", "Account value unknown"),
         (r"exposure|relationship", "Relationship protected"),
