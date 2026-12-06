@@ -34,9 +34,10 @@ logger = logging.getLogger(__name__)
 SEED = 42
 AS_OF = "2026-08-26"
 
-# The debtor the lever frame is drawn for. Chosen because its frame is the richest on the
-# book (five of eight levers locked, Escalate held on three independent grounds), it is the
-# ledger's published dispute case, and the lever the agent throws carries a resolution link.
+# The debtor the lever frame is drawn for. Chosen because it is the ledger's published
+# dispute case (matrix case 3), five of its eight levers lock, Escalate is held on three
+# independent grounds, and the lever the agent throws carries a resolution link. Other
+# debtors lock more (DEB-008 locks seven) but throw WAIT, which has no link to follow.
 # Which levers lock and which one is thrown are computed, never stated here.
 FEATURED_DEBTOR_ID = "DEB-020"
 
