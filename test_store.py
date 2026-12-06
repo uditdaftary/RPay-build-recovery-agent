@@ -38,7 +38,8 @@ class TestDurableState(unittest.TestCase):
         with pool.connection() as conn:
             conn.execute(
                 "TRUNCATE audit_events, invoice_runtime, operator_state, review_queue, "
-                "llm_spend_daily, llm_spend_visitor, llm_spend_reservation"
+                "llm_spend_daily, llm_spend_visitor, llm_spend_reservation, sandbox_invoice_state, "
+                "sandbox_orders, sandbox_payments, sandbox_events"
             )
 
     def test_audit_events_survive_a_process_restart(self) -> None:
@@ -162,3 +163,43 @@ class TestDurableState(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_sandbox_state_is_namespaced_capped_and_expires(self) -> None:
+        """A visitor's sandbox survives a cold start, stays out of shared state, then expires."""
+        store.save_sandbox_invoice("sbx-a", "INV-1", {"status": "PROMISED"})
+        store.save_sandbox_invoice("sbx-a", "INV-1", {"status": "DISPUTED"})
+        store.map_sandbox_order("order_a", "sbx-a")
+        store.reset_for_tests()  # the webhook lands on another instance
+
+        self.assertEqual(store.load_sandbox_invoices("sbx-a"), {"INV-1": {"status": "DISPUTED"}})
+        self.assertEqual(store.load_sandbox_invoices("sbx-b"), {})
+        self.assertEqual(store.load_invoice_runtime(), {})
+        self.assertEqual(store.sandbox_for_order("order_a"), "sbx-a")
+        self.assertEqual(store.count_sandbox_orders("sbx-a"), 1)
+
+        self.assertTrue(store.claim_sandbox_payment("sbx-a", "pay_1"))
+        self.assertFalse(store.claim_sandbox_payment("sbx-a", "pay_1"))
+        self.assertTrue(store.claim_sandbox_payment("sbx-b", "pay_1"))
+
+        self.assertTrue(store.append_sandbox_event("sbx-a", {"event": "one"}, cap=2))
+        self.assertTrue(store.append_sandbox_event("sbx-a", {"event": "two"}, cap=2))
+        self.assertFalse(store.append_sandbox_event("sbx-a", {"event": "three"}, cap=2))
+        self.assertEqual([e["event"] for e in store.read_sandbox_events("sbx-a")], ["one", "two"])
+        self.assertEqual(audit.read_all(), [], "a sandbox row reached the shared log")
+
+        store.prune_sandboxes()
+        self.assertEqual(store.count_sandbox_events("sbx-a"), 2, "pruned before a week")
+        with store._connect().connection() as conn:
+            for table, column in (
+                ("sandbox_invoice_state", "touched_at"),
+                ("sandbox_orders", "created_at"),
+                ("sandbox_payments", "created_at"),
+                ("sandbox_events", "created_at"),
+            ):
+                conn.execute(f"UPDATE {table} SET {column} = now() - interval '8 days'")
+        store.prune_sandboxes()
+        store.prune_sandboxes()  # idempotent
+        self.assertEqual(store.load_sandbox_invoices("sbx-a"), {})
+        self.assertIsNone(store.sandbox_for_order("order_a"))
+        self.assertEqual(store.count_sandbox_events("sbx-a"), 0)
+        self.assertTrue(store.claim_sandbox_payment("sbx-a", "pay_1"))
