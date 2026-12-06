@@ -92,10 +92,10 @@
       }
     }
 
+    // The track is decorative. Its resolution-page station is a mouse target only, so it stays
+    // out of the tab order and the readout carries the keyboard and screen reader link.
     function setRoute(lit) {
       frame.classList.toggle("is-routed", lit);
-      var out = document.getElementById("track-out");
-      if (out && out.tagName === "A") out.tabIndex = lit ? 0 : -1;
     }
 
     function resist(item) {
@@ -219,6 +219,10 @@
     video.disablePictureInPicture = true;
     video.tabIndex = -1;
     video.setAttribute("aria-hidden", "true");
+    // A seek is skipped while the video has no metadata or is still seeking, so catch up
+    // when either finishes instead of waiting for the next scroll event.
+    video.addEventListener("loadedmetadata", scheduleUpdate);
+    video.addEventListener("seeked", scheduleUpdate);
     video.src = "/static/video/" + name + ".mp4";
     backdrop.insertBefore(video, backdrop.querySelector(".backdrop__veil"));
     videos[name] = video;
