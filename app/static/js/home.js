@@ -243,18 +243,22 @@
     if (Math.abs(video.currentTime - target) > 0.03) video.currentTime = target;
   }
 
-  // The story's videos are 5 MB between them, so they wait until the visitor starts scrolling.
-  function addStoryVideos() {
-    if (window.scrollY < 120) return;
-    Array.prototype.forEach.call(
-      document.querySelectorAll('[data-scrub-section="story"] [data-backdrop]'),
-      addVideo
-    );
+  // The poster is the first frame, so no video is fetched until the visitor scrolls. The hero
+  // clip (2.7 MB) follows the first scroll; the story's two (5 MB between them) wait a little
+  // longer, until the hero is mostly behind the visitor.
+  function addVideosForScrollPosition() {
+    var scrolled = window.scrollY;
+    var wanted = [];
+    if (scrolled > 0) wanted.push('[data-scrub-section="hero"] [data-backdrop]');
+    if (scrolled >= 120) wanted.push('[data-scrub-section="story"] [data-backdrop]');
+    wanted.forEach(function (selector) {
+      Array.prototype.forEach.call(document.querySelectorAll(selector), addVideo);
+    });
   }
 
   function updateBackdrops() {
     if (!videosAllowed()) return;
-    addStoryVideos();
+    addVideosForScrollPosition();
     var hero = document.getElementById("hero");
     if (hero) seek("cabin", window.scrollY / hero.offsetHeight);
     if (story.root) {
@@ -267,12 +271,7 @@
   }
 
   function syncVideos() {
-    if (!videosAllowed()) {
-      dropVideos();
-      return;
-    }
-    var hero = document.querySelector('[data-scrub-section="hero"] [data-backdrop]');
-    if (hero) addVideo(hero);
+    if (!videosAllowed()) dropVideos();
   }
 
   // ---- 4. The board -----------------------------------------------------------------

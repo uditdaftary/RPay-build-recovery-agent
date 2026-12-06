@@ -308,6 +308,14 @@ def test_home_js_is_valid_javascript():
     assert result.returncode == 0, result.stderr
 
 
+def test_no_video_is_fetched_before_the_first_scroll():
+    """The poster is the first frame; the hero clip is 2.7 MB and waits for a scroll."""
+    script = HOME_JS.read_text(encoding="utf-8")
+    body = script.split("function syncVideos()", 1)[1].split("}", 1)[0]
+    assert "addVideo" not in body
+    assert "scrolled > 0" in script
+
+
 def test_nothing_on_the_page_plays_or_loops_a_video(page):
     assert not page.find("video"), "videos are added by script, never served in the markup"
     script = HOME_JS.read_text(encoding="utf-8")
