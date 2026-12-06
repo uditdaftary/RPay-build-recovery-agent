@@ -184,3 +184,17 @@ def test_a_failure_reading_the_budget_leaves_the_page_up_with_live_off(monkeypat
     status = _status()
     assert status["data-state"] == "off"
     assert "could not read the live-model status" in caplog.text
+
+
+# ------------------------------------------------------------------ the operator console
+
+
+def test_the_operator_key_meta_tag_is_omitted_for_a_visitor():
+    visitor = _render_operator(is_operator=False)
+    assert visitor.find("meta", attrs={"name": "operator-key"}) is None
+    assert "None" not in {tag.get("content") for tag in visitor.find_all("meta")}
+
+    operator = _render_operator(is_operator=True)
+    assert operator.find("meta", attrs={"name": "operator-key"})["content"] == "op-key"
+    # In the head, where a meta belongs, not the body.
+    assert operator.find("head").find("meta", attrs={"name": "operator-key"}) is not None

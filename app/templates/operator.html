@@ -7,6 +7,8 @@
 {% block nav_operator %}active{% endblock %}
 
 {% block head %}
+{# Only a verified key. `default('')` does not catch None, so a visitor's page said content="None". #}
+{% if operator_key %}<meta name="operator-key" content="{{ operator_key }}">{% endif %}
 <style>
   /* Operator console layout. Colour, type and components come from /static/css. */
   .op-header {
@@ -257,8 +259,6 @@
 {% endblock %}
 
 {% block content %}
-<meta name="operator-key" content="{{ operator_key | default('') }}">
-
 <!-- Operator header -->
 <header class="op-header" aria-label="Console header">
   <div>
