@@ -198,14 +198,16 @@ python -m uvicorn app.server:app --reload --port 8000
 
 ### Visitor mode
 
-The site is meant to be opened by anyone with the link. A visitor without the operator key can read everything the operator sees, minus contact details, and can change nothing.
+The site is meant to be opened by anyone with the link. A visitor without the operator key can read everything the operator sees, minus contact details, and can change nothing the operator sees.
+
+On the resolution page a visitor can pay (Razorpay test mode), promise a date or raise a dispute. Each visitor's actions land in their own sandbox, keyed by the signed visitor cookie described below. A visitor sees the seeded ledger plus their own changes, never another visitor's and never the operator's. Their audit rows are kept out of the operator's log, and the agent never reads them. A payment still settles through the webhook: `create-order` records which sandbox owns the order, and the webhook credits that sandbox only. Sandboxes expire after 7 days. Each one holds at most 500 audit rows and 25 orders; past either limit the page's buttons return 429. With the operator key, the same endpoints act on the real state.
 
 Live model decisions are open to visitors too, with a spend limit. Each visitor gets a random id in a signed, `HttpOnly`, `SameSite=Lax` cookie. Every live call reserves its worst-case cost before it is made: the prompt's byte length plus the output ceiling (which includes thinking tokens), at the model's price. It then settles to the billed usage. A visitor is capped at USD 0.15 for the cookie's lifetime, and all visitors together at USD 1.00 per UTC day. Once a reservation is refused, the rest of that run is answered by the deterministic stand-in.
 
 Visitor live mode turns itself off, logging why, rather than run unsafely:
 
 - Without `DATABASE_URL` the spend ledger would live in each process, so on serverless every instance would get its own daily cap. Visitor runs get the stand-in, labelled `budget_ledger_unavailable`, unless `LIVE_LLM_ALLOW_EPHEMERAL_BUDGET=1` opts in for local development.
-- Without `VISITOR_COOKIE_SECRET` no visitor can be identified, so none can be charged. Visitor runs get the stand-in, labelled `visitor_identity_unavailable`. Checkout, the resolution page and the webhook are unaffected.
+- Without `VISITOR_COOKIE_SECRET` no visitor can be identified, so none can be charged. Visitor runs get the stand-in, labelled `visitor_identity_unavailable`. Without an identity there is no sandbox either, so a visitor's pay, promise and dispute return 409 with a message saying so; the resolution page still renders and the webhook still settles operator orders.
 - A run stops going live at `LIVE_LLM_RUN_DEADLINE_SECONDS` (45, under the 60 s function limit in `vercel.json`). No model attempt starts unless it would time out first. The rest of the run is labelled `deadline`.
 
 An operator with the key is never capped, so a demo cannot be cut off by visitor spend. Each operator call's billed cost is logged instead.
@@ -220,7 +222,7 @@ Anything beyond the offline benchmark needs real configuration. Every variable i
 | `RAZORPAY_WEBHOOK_SECRET` | Verifying `payment.captured` webhooks |
 | `GOOGLE_API_KEY`, `LLM_MODEL`, `LLM_FALLBACK_MODELS` | `--live-llm` and live strategist decisions |
 | `OPERATOR_API_KEY` | Operator actions and unredacted views. No default; unset, every action returns 401 and every view is redacted |
-| `VISITOR_COOKIE_SECRET` | Signing the visitor cookie the live budget is charged to. At least 32 characters. Unset, visitor live mode is off and everything else works |
+| `VISITOR_COOKIE_SECRET` | Signing the visitor cookie the live budget is charged to. At least 32 characters. Unset, visitor live mode is off and a visitor's pay, promise and dispute return 409 (the operator key still works) |
 | `LIVE_LLM_VISITOR_BUDGET_USD` | Live-model spend per visitor (default `0.15`) |
 | `LIVE_LLM_DAILY_BUDGET_USD` | Live-model spend across all visitors per UTC day (default `1.00`) |
 | `LIVE_LLM_MAX_OUTPUT_TOKENS` | Output ceiling on a budgeted call, thinking included (default `8192`) |
