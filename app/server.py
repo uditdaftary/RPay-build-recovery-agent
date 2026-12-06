@@ -484,6 +484,26 @@ def rejected_input(request: Request, exc: RequestValidationError) -> JSONRespons
     return JSONResponse({"error": message.removeprefix("Value error, ")}, status_code=422)
 
 
+def _mutation_block(invoice: dict, *, allow_disputed: bool = False) -> str | None:
+    """The status that stops a debtor-facing write ("PAID" or "DISPUTED"), or None.
+
+    The one predicate behind both the endpoints' refusal and the doors the resolution page
+    offers, so the page cannot show a door the endpoint will refuse for a reason the page
+    could have known.
+    """
+    if invoice["status"] == "PAID":
+        return "PAID"
+    if invoice["status"] == "DISPUTED" and not allow_disputed:
+        return "DISPUTED"
+    return None
+
+
+_MUTATION_BLOCK_ERRORS = {
+    "PAID": "this invoice is already settled",
+    "DISPUTED": "this invoice has an open dispute",
+}
+
+
 def _mutation_blocked(invoice: dict, *, allow_disputed: bool = False) -> JSONResponse | None:
     """The state gate the three debtor-facing endpoints share, or None if the write may run.
 
@@ -492,11 +512,45 @@ def _mutation_blocked(invoice: dict, *, allow_disputed: bool = False) -> JSONRes
     `create_order` had just been taught to close. `raise_dispute` is the one caller allowed
     to touch a disputed invoice, because restating a dispute changes nothing.
     """
-    if invoice["status"] == "PAID":
-        return JSONResponse({"error": "this invoice is already settled"}, status_code=400)
-    if invoice["status"] == "DISPUTED" and not allow_disputed:
-        return JSONResponse({"error": "this invoice has an open dispute"}, status_code=400)
-    return None
+    block = _mutation_block(invoice, allow_disputed=allow_disputed)
+    if block is None:
+        return None
+    return JSONResponse({"error": _MUTATION_BLOCK_ERRORS[block]}, status_code=400)
+
+
+# Why a door is shut on the debtor's page, in the debtor's words.
+_DOOR_SHUT_REASONS = {
+    "PAID": "This invoice is already settled.",
+    "DISPUTED": "An objection is open on this invoice, so this is closed until it is resolved.",
+    "NOTHING_OWED": "There is nothing left to collect on this invoice.",
+    "WRITES_OFF": "Write actions are off in this demo. Nothing here can be changed.",
+}
+
+
+def _door_states(
+    invoice: dict, *, balance_paise: int, writes_off: bool
+) -> dict[str, dict[str, Any]]:
+    """Whether the pay, promise and dispute doors are open, and why not, for the page.
+
+    Mirrors what `create_order`, `record_promise` and `raise_dispute` enforce: the same
+    `_mutation_block`, plus the zero-balance refusal on payment. A state that stops the write
+    is named before the visitor's own switch, because it is true for everyone.
+    """
+
+    def door(*, allow_disputed: bool = False, nothing_owed: bool = False) -> dict[str, Any]:
+        reason = _mutation_block(invoice, allow_disputed=allow_disputed)
+        if reason is None and nothing_owed:
+            reason = "NOTHING_OWED"
+        if reason is None and writes_off:
+            reason = "WRITES_OFF"
+        return {"open": reason is None, "reason": _DOOR_SHUT_REASONS.get(reason or "")}
+
+    return {
+        "pay": door(nothing_owed=balance_paise <= 0),
+        "promise": door(),
+        # Restating an objection is allowed on a disputed invoice, so this stays open there.
+        "dispute": door(allow_disputed=True),
+    }
 
 
 def _sandbox_write_refused(*, order: bool = False) -> JSONResponse | None:
@@ -725,6 +779,7 @@ def resolution_page(request: Request, token: str) -> HTMLResponse:
         return HTMLResponse("<h1>This link is not valid.</h1>", status_code=404)
 
     audit.record("resolution_page.viewed", invoice_id=invoice["invoice_id"], token=token)
+    balance_paise = _balance_paise(invoice)
     return templates.TemplateResponse(
         request,
         "resolution.html",
@@ -733,7 +788,10 @@ def resolution_page(request: Request, token: str) -> HTMLResponse:
             "invoice": invoice,
             # The balance still owed, not the face value: a part-paid invoice shows and
             # charges the remainder.
-            "amount_display": format_inr(_balance_paise(invoice)),
+            "amount_display": format_inr(balance_paise),
+            "doors": _door_states(
+                invoice, balance_paise=balance_paise, writes_off=_doors_refuse_visitor(request)
+            ),
             "razorpay_key_id": config.RAZORPAY_KEY_ID,
             # The form constrains what the validators already enforce, and the window is
             # computed here rather than in the browser: the validator compares against this
