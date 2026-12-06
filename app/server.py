@@ -1737,12 +1737,8 @@ def results_page(
             "run": _results_run_view(data, live_requested=live_llm),
             "seed": seed,
             "as_of": as_of,
-            # The current template badges "Live LLM (Gemini)" off this flag, so it is the
-            # truth (every model-path decision was live), not the request. A run that fell
-            # back to the stand-in, wholly or partway, must not wear the live badge.
-            "live_llm": data["is_live_llm"],
+            # What was asked for, which the form's checkbox shows. What happened is `run`.
             "live_requested": live_llm,
-            "live_mode": data["live_mode"],
             "portfolio": data["portfolio"],
             "comparative_metrics": data["comparative_metrics"],
             "strategy_distribution": data["strategy_distribution"],
