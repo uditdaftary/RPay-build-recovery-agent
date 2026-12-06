@@ -1425,6 +1425,31 @@ def get_api_results(
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+def _results_run_view(data: dict[str, Any], *, live_requested: bool) -> dict[str, Any]:
+    """How the results page names who decided: one label for the run, and why live fell short.
+
+    The label is read off the decisions, never off the request. A run asked to be live that ran
+    out of budget partway is "mixed", with the counts, and one that never reached the model is
+    offline. Neither may wear the live label, and "mixed" is not offline either.
+    """
+    summary = data["provenance_summary"]
+    live, offline = summary["live"], summary["offline"]
+    mode = data["live_mode"]
+    if mode == "live":
+        label = "Live Gemini decisions"
+    elif mode == "mixed":
+        label = f"Mixed run: {live} live, {offline} offline"
+    else:
+        label = "Offline stand-in, not a model"
+    notes: list[dict[str, Any]] = []
+    if live_requested and mode != "live":
+        # A fixed rule deciding an account is not a reason the model was missed.
+        for reason, count in summary["offline_reasons"].items():
+            if reason != POLICY_RULE:
+                notes.append({"count": count, "text": demo.OFFLINE_REASONS.get(reason, reason)})
+    return {"mode": mode, "label": label, "notes": notes}
+
+
 @app.get("/results", response_class=HTMLResponse)
 def results_page(
     request: Request,
@@ -1454,11 +1479,25 @@ def results_page(
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     operator_key = verified_operator_key(request)
+    # Per row, who decided that archetype. Added here, not in `get_results_data`, so the JSON
+    # endpoint keeps its published shape.
+    matrix = [
+        {
+            **row,
+            "agent_provenance": (
+                demo.provenance_of(row["agent_live"], row["agent_offline_reason"])
+                if row.get("agent_live") is not None
+                else None
+            ),
+        }
+        for row in data["adjudication_matrix"]
+    ]
     return templates.TemplateResponse(
         request,
         "results.html",
         {
             "data": data,
+            "run": _results_run_view(data, live_requested=live_llm),
             "seed": seed,
             "as_of": as_of,
             # The current template badges "Live LLM (Gemini)" off this flag, so it is the
@@ -1470,7 +1509,7 @@ def results_page(
             "portfolio": data["portfolio"],
             "comparative_metrics": data["comparative_metrics"],
             "strategy_distribution": data["strategy_distribution"],
-            "adjudication_matrix": data["adjudication_matrix"],
+            "adjudication_matrix": matrix,
             "operator_key": operator_key,
             # is_operator, live_budget_applies, cap_usd, remaining_usd, daily_cap_usd,
             # daily_remaining_usd, live_available

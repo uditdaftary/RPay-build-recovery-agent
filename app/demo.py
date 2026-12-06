@@ -190,17 +190,23 @@ def run(case: DemoCase, scope: ModelScope) -> DemoRun:
 
 def provenance(decision: StrategistDecision) -> dict[str, str]:
     """Who made this decision, in the three kinds a page may show. Never blended."""
-    reason = decision.offline_reason
-    detail = OFFLINE_REASONS.get(reason or "", reason or "")
-    if decision.live:
+    return provenance_of(decision.live, decision.offline_reason)
+
+
+def provenance_of(live: bool, offline_reason: str | None) -> dict[str, str]:
+    """`provenance` from the two fields a decision carries, for rows that hold only those."""
+    detail = OFFLINE_REASONS.get(offline_reason or "", offline_reason or "")
+    if live:
         return {
             "kind": "live",
             "label": "Live Gemini",
             "detail": "A live model call made this decision, charged to the live budget.",
         }
-    if reason in _LIVE_FAILURES:
+    if offline_reason in _LIVE_FAILURES:
         return {"kind": "failed", "label": "Live model failed", "detail": detail}
-    return {"kind": "offline", "label": "Offline stand-in", "detail": detail}
+    # A rule decided it and no model was asked, so "stand-in" would name the wrong thing.
+    label = "Policy rule" if offline_reason == POLICY_RULE else "Offline stand-in"
+    return {"kind": "offline", "label": label, "detail": detail}
 
 
 def resolution_token(case: DemoCase, decision: StrategistDecision | None = None) -> str | None:

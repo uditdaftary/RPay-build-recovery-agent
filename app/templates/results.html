@@ -37,6 +37,12 @@
     margin-bottom: var(--space-5);
   }
 
+  .run-notes ul {
+    margin: var(--space-2) 0 0;
+    padding-left: var(--space-5);
+    font-size: var(--step-dense);
+  }
+
   /* Evaluation controls */
   .eval-form {
     display: flex;
@@ -435,14 +441,24 @@
     <div class="results-header__meta">
       <span class="chip">RNG seed: <strong>{{ seed }}</strong></span>
       <span class="chip">As-of: <strong>{{ as_of }}</strong></span>
-      <span class="plate {% if live_llm %}plate-route{% else %}plate-quiet{% endif %}">{% if live_llm %}Live LLM (Gemini){% else %}Deterministic evaluator (mock){% endif %}</span>
+      <span class="plate {% if run.mode == 'live' %}plate-route{% else %}plate-quiet{% endif %}" id="run-provenance">{{ run.label }}</span>
     </div>
   </div>
+  {% if run.notes %}
+  <div class="callout run-notes" role="status">
+    <p>Live decisions were requested, and not every one came from the model.</p>
+    <ul>
+      {% for note in run.notes %}<li>{{ note.count }} {{ 'decision' if note.count == 1 else 'decisions' }}: {{ note.text }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
 </header>
 
 <!-- Evaluation controls -->
 <section class="panel block" aria-label="Evaluation parameters">
   <form id="eval-form" class="eval-form" method="GET" action="/results">
+    {# A key holder's non-default seed needs the key on the next request too. #}
+    {% if operator_key %}<input type="hidden" name="key" value="{{ operator_key }}">{% endif %}
     <div class="field">
       <label for="input-seed">Ledger seed</label>
       <input type="number" id="input-seed" name="seed" value="{{ seed }}">
@@ -452,12 +468,12 @@
       <input type="date" id="input-as-of" name="as_of" value="{{ as_of }}">
     </div>
     <div class="eval-form__check">
-      <input type="checkbox" id="input-live-llm" name="live_llm" value="true" {% if live_llm %}checked{% endif %}>
+      <input type="checkbox" id="input-live-llm" name="live_llm" value="true" {% if live_requested %}checked{% endif %}>
       <label for="input-live-llm">Live LLM chain (Gemini API)</label>
     </div>
     <div class="eval-form__actions">
       <button type="submit" id="btn-submit-eval" class="btn btn-primary">Re-run evaluation</button>
-      <a href="/results?seed=42&as_of=2026-08-26" class="btn btn-secondary">Reset (seed 42)</a>
+      <a href="/results?seed=42&amp;as_of=2026-08-26{% if operator_key %}&amp;key={{ operator_key | urlencode }}{% endif %}" class="btn btn-secondary">Reset (seed 42)</a>
     </div>
   </form>
 </section>
@@ -648,7 +664,7 @@
           </td>
           <td>
             {{ strategy_plate(agent_parts[0]) }}{% if agent_parts | length > 1 %}<span class="action-detail">({{ agent_parts[1] }}</span>{% endif %}
-            <div class="cell-sub">Policy envelope calibrated</div>
+            {% if item.agent_provenance %}<div class="cell-sub" data-provenance="{{ item.agent_provenance.kind }}">{{ item.agent_provenance.label }}</div>{% endif %}
           </td>
           <td>
             {% if item.verdict and 'Agent Win' in item.verdict %}
