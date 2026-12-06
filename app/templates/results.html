@@ -640,7 +640,7 @@
             <div class="cell-name">{{ item.debtor_name }}</div>
             <div class="cell-sub">
               <span class="plate plate-brass">{{ item.debtor_id }}</span>
-              <span>{{ item.archetype | default(item.case_name) }}</span>
+              <span>{{ item.archetype | default(item.case_name) | plain_enums }}</span>
             </div>
           </td>
           <td>
@@ -678,12 +678,12 @@
               <div>
                 <div>
                   <h3 class="details-heading">Debtor context &amp; profile</h3>
-                  <p>{{ item.debtor_profile | default(item.rationale) }}</p>
+                  <p>{{ item.debtor_profile | default(item.rationale) | plain_enums }}</p>
                 </div>
 
                 <div class="callout callout-fault">
                   <h3 class="details-heading">Why baseline erred</h3>
-                  <p>{{ item.why_baseline_erred | default("Applied rigid calendar-based escalation blind to account state nuances.") }}</p>
+                  <p>{{ item.why_baseline_erred | default("Applied rigid calendar-based escalation blind to account state nuances.") | plain_enums }}</p>
                 </div>
               </div>
 
@@ -691,14 +691,14 @@
               <div>
                 <div class="callout callout-settled">
                   <h3 class="details-heading">Why agent won</h3>
-                  <p>{{ item.why_agent_won | default(item.rationale) }}</p>
+                  <p>{{ item.why_agent_won | default(item.rationale) | plain_enums }}</p>
                 </div>
 
                 {% if item.drafted_copy_preview %}
                 <div class="callout">
                   <div class="draft-meta">
                     <h3 class="details-heading" style="margin: 0;">Drafted outreach copy</h3>
-                    <span class="plate plate-quiet">{{ label('channel', item.drafted_copy_preview.channel) }} &bull; {{ item.drafted_copy_preview.language | upper }}</span>
+                    <span class="plate plate-quiet">{{ label('channel', item.drafted_copy_preview.channel) }} &bull; {{ label('language', item.drafted_copy_preview.language) }}</span>
                   </div>
                   <div class="draft-subject">
                     Subject: {{ item.drafted_copy_preview.subject | default('(No Subject - WhatsApp Template)', true) }}
@@ -857,7 +857,7 @@
     const copy = item.drafted_copy_preview;
 
     document.getElementById("modal-debtor-title").innerText = item.debtor_name + ": outreach copy";
-    document.getElementById("modal-debtor-sub").innerText = "Strategy: " + labelOf("strategy", item.agent_strategy) + " (" + (item.case_name || item.archetype) + ") • Evaluated decision";
+    document.getElementById("modal-debtor-sub").innerText = "Strategy: " + labelOf("strategy", item.agent_strategy) + " (" + (item.case_name || item.archetype) + "), evaluated decision";
     document.getElementById("modal-subject").innerText = copy.subject || "(No Subject - WhatsApp Template)";
     document.getElementById("modal-body").innerText = copy.body || "";
 
@@ -873,12 +873,12 @@
     badgesContainer.appendChild(makePlate(
       "plate-quiet",
       '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>',
-      (copy.language || "EN").toUpperCase()
+      labelOf("language", copy.language || "en")
     ));
     badgesContainer.appendChild(makePlate(
       "plate-quiet",
       '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>',
-      "Tone: " + (copy.tone || "firm commercial")
+      "Tone: " + labelOf("tone", copy.tone || "firm")
     ));
 
     const isClean = copy.dark_pattern_clean !== false;

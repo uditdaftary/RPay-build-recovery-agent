@@ -457,7 +457,7 @@
           <td>{{ strategy_plate(item.strategy) }}</td>
           <td class="num"><strong>{{ item.ask_amount_display }}</strong></td>
           <td>
-            {{ label('channel', item.channel) }} &middot; {{ item.language | upper }}
+            {{ label('channel', item.channel) }} &middot; {{ label('language', item.language) }}
           </td>
           <td>
             {% if item.is_statutory %}
@@ -480,7 +480,7 @@
               <div class="details-box">
                 <div>
                   <span class="details-box__label">Strategist reasoning:</span>
-                  <span>{{ item.reasoning }}</span>
+                  <span>{{ item.reasoning | plain_enums }}</span>
                 </div>
                 {% if item.subject %}
                 <div>
@@ -539,14 +539,14 @@
         </div>
         <span class="node-time tabular" title="{{ d.ts }}">{{ d.ts[:16] | replace("T", " ") }} UTC</span>
       </div>
-      <div class="node-reasoning">{{ d.reasoning }}</div>
+      <div class="node-reasoning">{{ d.reasoning | plain_enums }}</div>
       {% for r in d.rejected_actions %}
-      <div class="node-rejected">Rejected <strong>{{ label('strategy', r.strategy) }}</strong>: {{ r.reason }}</div>
+      <div class="node-rejected">Rejected <strong>{{ label('strategy', r.strategy) }}</strong>: {{ r.reason | plain_enums }}</div>
       {% endfor %}
       <div class="node-meta">
         <span class="chip">Channel: {{ label('channel', d.channel) }}</span>
-        <span class="chip">Lang: {{ d.language | upper }}</span>
-        <span class="chip">Tone: {{ d.tone }}</span>
+        <span class="chip">Language: {{ label('language', d.language) }}</span>
+        <span class="chip">Tone: {{ label('tone', d.tone) }}</span>
       </div>
     </div>
     {% endfor %}

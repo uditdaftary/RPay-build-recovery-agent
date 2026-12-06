@@ -14,7 +14,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 
 from app.disputes import DisputeCategory
-from app.envelope import ActionClass, Channel, Strategy
+from app.envelope import ActionClass, Channel, Language, Strategy, Tone
 from app.ledger import InvoiceState
 
 APP = Path(__file__).parent / "app"
@@ -107,6 +107,8 @@ class TestDesignRules(unittest.TestCase):
             "channel": Channel,
             "action": ActionClass,
             "dispute": DisputeCategory,
+            "language": Language,
+            "tone": Tone,
         }
         for kind, enum in shown.items():
             for member in enum:

@@ -14,6 +14,7 @@ closes the tab mid-redirect. Suppression therefore hangs off the webhook alone.
 """
 
 import contextvars
+import functools
 import hashlib
 import hmac
 import json
@@ -1473,6 +1474,42 @@ def results_page(
     )
 
 
+# ---------------------------------------------------------------------------
+# Presentation helpers shared by the pages
+# ---------------------------------------------------------------------------
 
 
+@functools.cache
+def _enum_words() -> dict[str, str]:
+    """Raw enum value to its sentence-case label, read from the one table in _macros.html."""
+    labels = templates.env.get_template("_macros.html").module.LABELS
+    words: dict[str, str] = {}
+    for kind in ("strategy", "state", "action", "dispute"):
+        words.update({value: text for value, text in labels[kind].items() if value.isupper()})
+    return words
 
+
+def plain_enums(text: object) -> str:
+    """Engine free text with raw enum names shown as their sentence-case labels.
+
+    A decision's reasoning, an envelope reason and the benchmark commentary are written by
+    the engine or a model, and they name strategies and states the way the code does:
+    REQUEST_PAYMENT, TDS_UNDERPAID. The label table already says how each should read, so
+    this rewrites them at render time and nothing stored changes. Longest name first with
+    word boundaries, so PAID never matches inside PARTIALLY_PAID.
+    """
+    value = "" if text is None else str(text)
+    words = _enum_words()
+    pattern = re.compile(r"\b(" + "|".join(sorted(map(re.escape, words), key=len, reverse=True)) + r")\b")
+
+    def replace(match: re.Match[str]) -> str:
+        label = words[match.group(1)]
+        before = value[: match.start()].rstrip()
+        if before and not before.endswith((".", "!", "?", ":")) and label[1:2].islower():
+            return label[0].lower() + label[1:]
+        return label
+
+    return pattern.sub(replace, value)
+
+
+templates.env.filters["plain_enums"] = plain_enums
