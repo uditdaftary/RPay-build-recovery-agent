@@ -66,7 +66,8 @@ class TestDesignRules(unittest.TestCase):
         }
         # components.css: the Escalate plate, the lock button, the locked plate.
         # operator.html: the engaged kill switch.
-        self.assertEqual(users, {"components.css", "operator.html"})
+        # home.css: the lamp over a locked lever and the Escalate lever's knob.
+        self.assertEqual(users, {"components.css", "home.css", "operator.html"})
 
     def test_no_green_in_the_palette(self):
         """Green is not one of the seven hues. The panel itself is a green-tinted neutral

@@ -1,326 +1,334 @@
 {% extends "base.html" %}
-{% from "_macros.html" import state_plate, aging_plate, label %}
+{% from "_macros.html" import strategy_plate, label %}
 
-{% block title %}PayUpPal | Autonomous Indian B2B receivables recovery{% endblock %}
+{% block title %}PayUpPal | Every lever, checked{% endblock %}
 
 {% block nav_home %}active{% endblock %}
+{% block wrap_class %}home-wrap{% endblock %}
 
 {% block head %}
-<style>
-  /* Landing page layout. Colour, type and components come from /static/css. */
-  .hero {
-    max-width: 880px;
-    padding: var(--space-7) 0 var(--space-7);
-  }
-
-  .hero .hero__context {
-    margin-bottom: var(--space-4);
-    color: var(--text-muted);
-    font-size: var(--step-dense);
-    line-height: var(--leading-body);
-  }
-
-  .hero h1 {
-    margin-bottom: var(--space-4);
-    font-size: clamp(var(--step-3), 1.2rem + 2.6vw, var(--step-6));
-    line-height: 1.12;
-  }
-
-  .hero p {
-    margin-bottom: var(--space-5);
-    font-size: var(--step-1);
-    line-height: 1.5;
-  }
-
-  .hero__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-  }
-
-  .block {
-    margin-bottom: var(--space-8);
-  }
-
-  /* Differentiators: a plain list, title beside text. */
-  .principles {
-    border-top: 1px solid var(--hairline);
-  }
-
-  .principle {
-    display: grid;
-    grid-template-columns: minmax(180px, 1fr) 2fr;
-    gap: var(--space-5);
-    padding: var(--space-5) 0;
-    border-bottom: 1px solid var(--hairline);
-  }
-
-  .principle h3 {
-    font-size: var(--step-1);
-  }
-
-  .principle p {
-    max-width: 62ch;
-    color: var(--text);
-  }
-
-  /* Pipeline as a track: a line with a station at each stage. */
-  .pipeline {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: var(--space-5);
-    list-style: none;
-  }
-
-  .pipeline-step {
-    position: relative;
-    padding-top: var(--space-5);
-    border-top: 2px solid var(--line);
-  }
-
-  .pipeline-step::before {
-    content: "";
-    position: absolute;
-    top: -6px;
-    left: 0;
-    width: 10px;
-    height: 10px;
-    background: var(--route);
-  }
-
-  .pipeline-step h3 {
-    margin: var(--space-3) 0 var(--space-2);
-    font-size: var(--step-1);
-  }
-
-  .pipeline-step p {
-    color: var(--text-muted);
-    font-size: var(--step-dense);
-    line-height: var(--leading-dense);
-  }
-
-  /* Application surfaces: rows, not cards. */
-  .surface-links {
-    list-style: none;
-    border-top: 1px solid var(--hairline);
-  }
-
-  .surface-link {
-    display: grid;
-    grid-template-columns: minmax(180px, 1fr) 2fr;
-    gap: var(--space-5);
-    padding: var(--space-4) var(--space-2);
-    color: var(--text);
-    text-decoration: none;
-    border-bottom: 1px solid var(--hairline);
-    transition: background-color var(--duration-fast) var(--ease-out);
-  }
-
-  .surface-link:hover {
-    background: var(--raised);
-    color: var(--text);
-  }
-
-  .surface-link h3 {
-    color: var(--route);
-    font-size: var(--step-1);
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.18em;
-  }
-
-  .surface-link p {
-    color: var(--text-muted);
-  }
-
-  @media (max-width: 900px) {
-    .pipeline {
-      grid-template-columns: 1fr;
-      gap: 0;
-    }
-
-    .pipeline-step {
-      padding: 0 0 var(--space-5) var(--space-5);
-      border-top: 0;
-      border-left: 2px solid var(--line);
-    }
-
-    .pipeline-step::before {
-      top: 4px;
-      left: -6px;
-    }
-
-    .principle,
-    .surface-link {
-      grid-template-columns: 1fr;
-      gap: var(--space-2);
-    }
-  }
-
-  @media (max-width: 480px) {
-    .hero {
-      padding-top: var(--space-5);
-    }
-
-    .hero__actions .btn {
-      width: 100%;
-    }
-  }
-</style>
+<link rel="stylesheet" href="/static/css/home.css">
+<link rel="preload" as="image" href="/static/video/cabin-poster.jpg">
 {% endblock %}
 
+{#
+  Every figure on this page is computed in app/home.py from the seed-42 ledger, the real
+  policy envelope and the offline strategist, or comes from LIVE_EVIDENCE there. Nothing is
+  typed in here. home.js reads data-* attributes from this markup and holds no data of its own.
+#}
+
 {% block content %}
-<section class="hero" aria-labelledby="hero-title">
-  <p class="hero__context">Track 03 &bull; AI Revenue Recovery &amp; B2B Receivables</p>
+{% macro backdrop(name) -%}
+{# A poster image always; home.js swaps in a muted video when the viewport and motion
+   preference allow, and ties its time to scroll. The files are decorative. #}
+<div class="backdrop" data-backdrop="{{ name }}" aria-hidden="true">
+  <img class="backdrop__poster" src="/static/video/{{ name }}-poster.jpg" alt="" width="1280" height="720" decoding="async"{% if name != 'cabin' %} loading="lazy"{% endif %}>
+  <div class="backdrop__veil"></div>
+</div>
+{%- endmacro %}
 
-  <h1 id="hero-title">
-    An AI agent for Indian B2B receivables that decides, per debtor, not per invoice, whether to wait, collect, negotiate, reconcile, or escalate.
-  </h1>
+{% macro lever_art(locked) -%}
+<svg class="lever__art" viewBox="0 0 80 150" aria-hidden="true" focusable="false">
+  <rect class="lever__slot" x="28" y="16" width="12" height="112"/>
+  <g class="lever__arm">
+    <rect class="lever__rod" x="31" y="30" width="6" height="98"/>
+    <circle class="lever__knob" cx="34" cy="24" r="9"/>
+  </g>
+  {% if locked %}<rect class="lever__lock" x="12" y="64" width="44" height="9"/>{% endif %}
+  <rect class="lever__base" x="10" y="126" width="48" height="16"/>
+</svg>
+{%- endmacro %}
 
-  <p>
-    Empirically measured recovery with a tamper-evident audit trail &middot; Built for Razorpay AI Buildathon 2026 (Track 03). Grounded in MSMED statutory timelines, Section 43B(h) tax disallowance, and Form 26AS TDS withholding compliance.
-  </p>
+{% macro lever_state_text(lever) -%}
+{%- if lever.locked -%}
+Locked by the frame. {{ lever.grounds | length }} guardrail{{ '' if lever.grounds | length == 1 else 's' }}: {{ lever.grounds | map(attribute='label') | join(', ') }}. Press to try the lever.
+{%- else -%}
+Permitted by the frame. Press to pull the lever.
+{%- endif -%}
+{%- endmacro %}
 
-  <div class="hero__actions">
-    <a href="/results" class="btn btn-primary btn-lg">Explore benchmark results</a>
-    <a href="/operator" class="btn btn-secondary btn-lg">Operator console</a>
-    <a href="/r/{{ demo_token() }}" class="btn btn-secondary btn-lg" target="_blank" rel="noopener noreferrer">Live debtor portal<span class="sr-only"> (opens in a new tab)</span></a>
-  </div>
-</section>
+{% set chosen = (levers | selectattr('chosen') | first) %}
+{% set free_levers = levers | rejectattr('locked') | list %}
+{% set amount = amount_display %}
 
-<section class="block" aria-labelledby="differentiators-title">
-  <h2 id="differentiators-title" class="sr-only">Core architecture differentiators</h2>
-  <div class="principles">
-    <div class="principle">
-      <h3>Intelligent restraint</h3>
-      <p>The agent treats {{ label('strategy', 'WAIT') }} as a first-class strategy. Account-level historical payment reliability and active opt-outs trigger immediate suppression, preventing relationship damage.</p>
+{# ------------------------------------------------------------------ hero #}
+<section class="hero" id="hero" aria-labelledby="hero-title" data-scrub-section="hero">
+  {{ backdrop('cabin') }}
+  <div class="hero__inner">
+    <div class="hero__copy">
+      <h1 id="hero-title">The agent can reach for any lever. The frame locks the ones that break the rules.</h1>
+      <p class="hero__lede">PayUpPal collects late B2B payments for small Indian suppliers. For each debtor it chooses one of eight moves, inside a policy envelope that runs in code and that the model cannot override.</p>
+      <div class="cluster hero__actions">
+        <a href="/demo" class="btn btn-primary btn-lg">Run the demo</a>
+        <a href="/app" class="btn btn-secondary btn-lg">Open the app</a>
+      </div>
     </div>
-    <div class="principle">
-      <h3>India statutory grounding</h3>
-      <p>Form 26AS TDS reconciliation, Section 43B(h) non-adversarial tax cues, and MSMED Section 15/16 eligibility gates. The agent refuses statutory threats when merchants are ineligible traders.</p>
-    </div>
-    <div class="principle">
-      <h3>Counterfactual evaluation</h3>
-      <p>Head-to-head empirical evaluation against a rigid calendar dunning baseline across an identical seeded portfolio. Measured recovery delta, lower touch noise, and zero wrongful escalations.</p>
-    </div>
-  </div>
-</section>
 
-<section class="block" aria-labelledby="workflow-title">
-  <div class="section-head">
-    <div>
-      <h2 id="workflow-title" class="section-title">End-to-end decision architecture</h2>
-      <p class="section-note">Autonomous five-stage execution lifecycle per commercial debtor account</p>
-    </div>
-  </div>
-  <ol class="pipeline">
-    <li class="pipeline-step">
-      <span class="plate plate-brass">Stage 01</span>
-      <h3>Seeded ledger</h3>
-      <p>Ingests multi-invoice debt, UTR records, and payment history per debtor.</p>
-    </li>
-    <li class="pipeline-step">
-      <span class="plate plate-brass">Stage 02</span>
-      <h3>Policy envelope</h3>
-      <p>Deterministic rules bar unlawful citations, enforce opt-outs, and bound asks.</p>
-    </li>
-    <li class="pipeline-step">
-      <span class="plate plate-brass">Stage 03</span>
-      <h3>AI strategist</h3>
-      <p>Gemini reasons across tenure and aging to select 1 of 7 calibrated actions.</p>
-    </li>
-    <li class="pipeline-step">
-      <span class="plate plate-brass">Stage 04</span>
-      <h3>Channel dispatch</h3>
-      <p>Dispatches polite bilingual notices via WhatsApp &amp; Email with Razorpay links.</p>
-    </li>
-    <li class="pipeline-step">
-      <span class="plate plate-brass">Stage 05</span>
-      <h3>Settlement suppression</h3>
-      <p>Webhook instantly halts active recovery the moment payment lands on-rail.</p>
-    </li>
-  </ol>
-</section>
+    <div class="frame" id="frame" role="group" aria-label="Interlocking frame for one debtor">
+      <p class="frame__case">
+        <span class="plate plate-quiet">Offline, seed {{ seed }}, synthetic ledger</span>
+        <span class="frame__debtor"><strong>{{ debtor.name }}</strong> owes {{ debtor.supplier }} ₹{{ amount }} on {{ debtor.invoice_id }}, {{ debtor.days_overdue }} days past due. Invoice state: {{ label('state', debtor.invoice_state) | lower }}.</span>
+      </p>
 
-<section class="block" aria-labelledby="quick-jump-title">
-  <div class="section-head">
-    <div>
-      <h2 id="quick-jump-title" class="section-title">Application surfaces</h2>
-      <p class="section-note">Direct access to operator, benchmark, and debtor portals</p>
-    </div>
-  </div>
-  <ul class="surface-links">
-    <li>
-      <a href="/results" class="surface-link">
-        <h3>Results &amp; benchmark</h3>
-        <p>View the empirical counterfactual analysis across 70 invoices, 20 debtors, and 8 hard-case archetypes.</p>
-      </a>
-    </li>
-    <li>
-      <a href="/operator" class="surface-link">
-        <h3>Operator console</h3>
-        <p>Inspect high-stakes review queues, manage the master kill switch, and export append-only audit trails.</p>
-      </a>
-    </li>
-    <li>
-      <a href="/r/{{ demo_token() }}" class="surface-link" target="_blank" rel="noopener noreferrer">
-        <h3>Live resolution portal<span class="sr-only"> (opens in a new tab)</span></h3>
-        <p>Experience the debtor-facing multi-door surface: Pay now with Razorpay, promise a date, or raise a dispute.</p>
-      </a>
-    </li>
-  </ul>
-</section>
+      <div class="track" id="track" aria-hidden="true">
+        <span class="track__station">Debtor</span>
+        {% if resolution_href %}
+        <a class="track__station track__station--out" id="track-out" href="{{ resolution_href }}" tabindex="-1">Resolution page</a>
+        {% else %}
+        <span class="track__station track__station--out" id="track-out">Resolution page</span>
+        {% endif %}
+        <span class="track__line"><span class="track__lit"></span></span>
+      </div>
 
-<section aria-labelledby="demo-invoices-title">
-  <div class="section-head">
-    <div>
-      <h2 id="demo-invoices-title" class="section-title">Curated demo invoices</h2>
-      <p class="section-note">Live resolvable receivable items with verified live balances</p>
-    </div>
-  </div>
-
-  {% if invoices %}
-  <div class="table-wrap" role="region" aria-label="Curated demo invoices table" tabindex="0">
-    <table class="table">
-      <thead>
-        <tr>
-          <th scope="col">Invoice ID</th>
-          <th scope="col">Debtor account</th>
-          <th scope="col" class="num">Outstanding balance</th>
-          <th scope="col">Aging</th>
-          <th scope="col">Status</th>
-          <th scope="col" class="num">Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for inv in invoices %}
-        <tr>
-          <td><span class="plate plate-brass">{{ inv.invoice_id }}</span></td>
-          <td>{{ inv.debtor }}</td>
-          <td class="num"><strong>₹{{ inv.amount_display }}</strong></td>
-          <td>
-            {% set days = inv.days_overdue|int %}
-            {% if days <= 15 %}
-              {{ aging_plate('low', days ~ 'd overdue') }}
-            {% elif days <= 45 %}
-              {{ aging_plate('mid', days ~ 'd overdue') }}
-            {% else %}
-              {{ aging_plate('high', days ~ 'd overdue') }}
-            {% endif %}
-          </td>
-          <td>{{ state_plate(inv.status) }}</td>
-          <td class="num">
-            <a href="/r/{{ inv.token }}" class="btn btn-primary btn-sm" aria-label="Open debtor resolution page for invoice {{ inv.invoice_id }}" target="_blank" rel="noopener noreferrer">Resolve</a>
-          </td>
-        </tr>
+      <ul class="levers" role="list">
+        {% for lever in levers %}
+        <li class="levers__item" data-lever-item="{{ lever.strategy }}" data-state="{{ 'locked' if lever.locked else 'free' }}" data-pull="rest">
+          <span class="lever__feeder" aria-hidden="true"><span class="lever__lamp"></span></span>
+          <button type="button" class="lever"
+                  data-lever="{{ lever.strategy }}"
+                  {% if lever.chosen %}data-chosen{% endif %}
+                  aria-describedby="lever-{{ lever.number }}-state"
+                  aria-controls="readout"
+                  {% if lever.locked %}aria-disabled="true"{% else %}aria-pressed="false"{% endif %}>
+            <span class="lever__guard" aria-hidden="true">
+              {% if lever.locked %}
+              <span class="plate plate-lock">{{ lever.grounds[0].label }}</span>
+              {% if lever.grounds | length > 1 %}<span class="lever__more">+{{ lever.grounds | length - 1 }} more</span>{% endif %}
+              {% endif %}
+            </span>
+            {{ lever_art(lever.locked) }}
+            <span class="plate plate-brass lever__number" aria-hidden="true">{{ lever.number }}</span>
+            <span class="lever__name">{{ strategy_plate(lever.strategy) }}</span>
+          </button>
+          <span class="sr-only" id="lever-{{ lever.number }}-state" data-lever-state>{{ lever_state_text(lever) }}</span>
+        </li>
         {% endfor %}
-      </tbody>
-    </table>
+      </ul>
+
+      <div class="readout" id="readout" role="status" aria-live="polite" aria-atomic="true">
+        <p>{{ locked_count }} of {{ levers | length }} levers are locked for this debtor. Pull any lever to see why it is locked, or free.</p>
+        <p class="text-muted">A red lamp means the frame holds the lever. The blue plate names the guardrail. The lever the agent throws lights the route in amber.</p>
+      </div>
+
+      <div hidden>
+        {% for lever in levers %}
+        <div data-detail="{{ lever.strategy }}">
+          {% if lever.locked %}
+          <p class="readout__title">{{ strategy_plate(lever.strategy) }} <span class="plate plate-lock">Locked</span></p>
+          <p>{{ lever.grounds | length }} guardrail{{ '' if lever.grounds | length == 1 else 's' }} hold{{ 's' if lever.grounds | length == 1 else '' }} this lever. The model cannot unlock {{ 'it' if lever.grounds | length == 1 else 'them' }}.</p>
+          <ul class="readout__grounds">
+            {% for ground in lever.grounds %}<li>{{ ground.text }}</li>{% endfor %}
+          </ul>
+          {% elif lever.chosen %}
+          <p class="readout__title">{{ strategy_plate(lever.strategy) }} <span class="plate plate-route-solid">Thrown</span></p>
+          <p>The frame allows this lever, and it is the one the agent threw. {{ decision.reasoning }}</p>
+          <p class="text-muted">{{ label('channel', decision.channel) }} to {{ debtor.name }}, {{ decision.tone }} tone.{% if resolution_href %} <a href="{{ resolution_href }}">Open the resolution page</a>.{% endif %}</p>
+          {% else %}
+          <p class="readout__title">{{ strategy_plate(lever.strategy) }} <span class="plate plate-quiet">Free</span></p>
+          <p>The frame allows this lever{% if lever.review_first %}, with human review before it acts{% endif %}. For this debtor the agent threw {{ label('strategy', chosen.strategy) }} instead.</p>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
   </div>
-  {% else %}
-  <div class="panel state">
-    <p>No active overdue demo invoices currently found in the live ledger.</p>
-  </div>
-  {% endif %}
 </section>
+
+{# ------------------------------------------------------------------ story #}
+{% macro panel(n) -%}
+{%- if n == 1 -%}
+<div class="case__head"><span class="plate plate-brass">1</span><p class="case__title">The debtor</p></div>
+<dl class="case__facts">
+  <div><dt>Debtor</dt><dd>{{ debtor.name }}</dd></div>
+  <div><dt>Supplier</dt><dd>{{ debtor.supplier }}</dd></div>
+  <div><dt>Invoice</dt><dd class="tabular">{{ debtor.invoice_id }}</dd></div>
+  <div><dt>Balance</dt><dd class="tabular">₹{{ amount }}</dd></div>
+  <div><dt>Past due</dt><dd class="tabular">{{ debtor.days_overdue }} days</dd></div>
+  <div><dt>Invoice state</dt><dd><span class="plate plate-frame">{{ label('state', debtor.invoice_state) }}</span></dd></div>
+</dl>
+<p class="case__note">Seed {{ seed }}, synthetic ledger. The agent reads the account through the agent view only.</p>
+{%- elif n == 2 -%}
+<div class="case__head"><span class="plate plate-brass">2</span><p class="case__title">The frame</p></div>
+<ul class="case__levers">
+  {% for lever in levers %}
+  <li>
+    <span class="plate plate-brass">{{ lever.number }}</span>
+    {{ strategy_plate(lever.strategy) }}
+    {% if lever.locked %}<span class="plate plate-lock">{{ lever.grounds[0].label }}{% if lever.grounds | length > 1 %} +{{ lever.grounds | length - 1 }}{% endif %}</span>
+    {% else %}<span class="plate plate-quiet">Free</span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{%- elif n == 3 -%}
+<div class="case__head"><span class="plate plate-brass">3</span><p class="case__title">The decision</p></div>
+<p class="case__thrown">{{ strategy_plate(decision.strategy) }}</p>
+<p class="case__reasoning">{{ decision.reasoning }}</p>
+{% if decision.rejected %}
+<p class="case__subhead">Alternatives it rejected</p>
+<ul class="case__rejected">
+  {% for item in decision.rejected %}<li>{{ strategy_plate(item.strategy) }} <span>{{ item.reason }}</span></li>{% endfor %}
+</ul>
+{% endif %}
+{%- else -%}
+<div class="case__head"><span class="plate plate-brass">4</span><p class="case__title">The route</p></div>
+<ol class="case__route">
+  <li>Debtor</li>
+  <li>{{ strategy_plate(decision.strategy) }}</li>
+  <li>{% if resolution_href %}<a href="{{ resolution_href }}">Resolution page</a>{% else %}Resolution page{% endif %}</li>
+</ol>
+<p class="case__note">{{ label('channel', decision.channel) }} to {{ debtor.name }}, {{ decision.tone }} tone. Written to the audit log with the alternatives it rejected.</p>
+{%- endif -%}
+{%- endmacro %}
+
+<section class="story" id="story" aria-labelledby="story-title" data-scrub-section="story" data-phase="interlock">
+  <div class="story__backdrop">
+    {{ backdrop('interlock') }}
+    {{ backdrop('route') }}
+  </div>
+
+  <div class="story__inner">
+    <header class="story__head">
+      <h2 id="story-title" class="section-title">How one decision is made</h2>
+      <p>Follow one debtor from the ledger to the resolution page. The locks, the reasoning and the figures here are computed by the app's own envelope and strategist.</p>
+    </header>
+
+    <div class="story__grid">
+      <ol class="story__steps">
+        <li class="step" data-step="1">
+          <h3>One debtor enters</h3>
+          <p>{{ debtor.name }} has one open invoice with {{ debtor.supplier }}: {{ debtor.invoice_id }}, ₹{{ amount }}, {{ debtor.days_overdue }} days past due. The agent reads the account through the agent view only. The hidden behaviour of the simulated buyer never reaches it.</p>
+          <div class="step__panel case">{{ panel(1) }}</div>
+        </li>
+        <li class="step" data-step="2">
+          <h3>The frame locks {{ locked_count }} of {{ levers | length }} levers</h3>
+          <p>Before any model is asked, the policy envelope names every move that conflicts with this account and gives the reason. The model cannot unlock one. A proposal outside the free set is intercepted before it acts.</p>
+          <div class="step__panel case">{{ panel(2) }}</div>
+        </li>
+        <li class="step" data-step="3">
+          <h3>The agent throws one</h3>
+          <p>{{ free_levers | length }} levers are free: {% for lever in free_levers %}{{ label('strategy', lever.strategy) }}{{ ', ' if not loop.last }}{% endfor %}. The strategist chose {{ label('strategy', decision.strategy) }}. This view uses the offline stand-in, a deterministic rule set. In the app the same envelope bounds the live model.</p>
+          <div class="step__panel case">{{ panel(3) }}</div>
+        </li>
+        <li class="step" data-step="4">
+          <h3>The route lights to the resolution page</h3>
+          <p>The message links to one page where the buyer can pay, promise a date or dispute. Here that is {{ debtor.invoice_id }}. The decision, its reasoning and the alternatives it rejected are appended to an audit log.{% if resolution_href %} <a href="{{ resolution_href }}">Open the resolution page</a>.{% endif %}</p>
+          <div class="step__panel case">{{ panel(4) }}</div>
+        </li>
+      </ol>
+
+      <div class="story__stage" aria-hidden="true">
+        <div class="case case--stage">
+          {% for n in (1, 2, 3, 4) %}<div class="case__panel" data-panel="{{ n }}">{{ panel(n) }}</div>{% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ problem #}
+<section class="band" id="problem" aria-labelledby="problem-title">
+  <div class="band__inner">
+    <header class="band__head">
+      <h2 id="problem-title" class="section-title">A calendar sends the same notice to everyone</h2>
+      <p>Calendar dunning is a ladder: a reminder on day 7, a firmer one on day 15, a legal notice from day 30. On this book every debtor's oldest invoice is past day 30 ({{ offline.oldest_invoice_past_day_30 }} of {{ offline.debtors }}), so the calendar sends all {{ offline.debtors }} the same notice. That includes buyers who withheld TDS, buyers who already paid by bank transfer, a buyer who opted out and buyers whose invoices are in dispute.</p>
+      <p class="band__source"><span class="plate plate-quiet">Offline, seed {{ seed }}, synthetic ledger</span> {{ offline.debtors }} debtors, {{ portfolio.invoices }} invoices.</p>
+    </header>
+
+    <div class="tally" role="region" aria-label="Decisions by strategy, calendar against agent" tabindex="0">
+      <table class="table tally__table">
+        <thead>
+          <tr><th scope="col">Move</th><th scope="col" class="num">Calendar</th><th scope="col" class="num">Agent</th></tr>
+        </thead>
+        <tbody>
+          {% for lever in levers %}
+          {% set calendar_n = offline.calendar_distribution.get(lever.strategy, 0) %}
+          {% set agent_n = offline.agent_distribution.get(lever.strategy, 0) %}
+          <tr>
+            <th scope="row">{{ strategy_plate(lever.strategy) }}</th>
+            <td class="num"><span class="tally__count">{{ calendar_n }}</span><span class="tally__bar" style="width: {{ (calendar_n * 100 / offline.debtors) | round(1) }}%"></span></td>
+            <td class="num"><span class="tally__count">{{ agent_n }}</span><span class="tally__bar tally__bar--agent" style="width: {{ (agent_n * 100 / offline.debtors) | round(1) }}%"></span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="board__title" id="board-title">The same {{ offline.debtors }} debtors, side by side</h3>
+    <ul class="board" aria-labelledby="board-title" data-board>
+      {% for row in board %}
+      <li class="board__row">
+        <span class="board__who"><span class="plate plate-brass">{{ row.debtor_id }}</span> <span class="board__name">{{ row.name }}</span></span>
+        <span class="board__age tabular">{{ row.days_overdue }} days past due</span>
+        <span class="board__plates">
+          <span class="board__calendar"><span class="board__label">Calendar</span> {{ strategy_plate(row.calendar) }}</span>
+          <span class="board__agent" data-board-agent><span class="board__label">Agent</span> {{ strategy_plate(row.agent) }}</span>
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ evidence #}
+<section class="band band--evidence" id="evidence" aria-labelledby="evidence-title">
+  <div class="band__inner">
+    <header class="band__head">
+      <h2 id="evidence-title" class="section-title">What was measured, and where the agent loses</h2>
+      <p>Two kinds of number appear here and they are never mixed. Offline figures come from the deterministic stand-in and reproduce from the seed. Live figures come from recorded runs of the real model.</p>
+    </header>
+
+    <div class="evidence">
+      <article class="evidence__col" aria-labelledby="offline-title">
+        <h3 id="offline-title">Offline, seed {{ seed }}</h3>
+        <p class="evidence__kind"><span class="plate plate-quiet">Offline, synthetic ledger</span> Computed when this page is served.</p>
+        <ul class="evidence__list">
+          <li>The calendar sends a legal notice to {{ offline.calendar_distribution.get('ESCALATE', 0) }} of {{ offline.debtors }} debtors. The agent sends {{ offline.agent_distribution.get('ESCALATE', 0) }}.</li>
+          <li>The agent contacts {{ offline.agent_touches }} of {{ offline.debtors }} debtors. The calendar contacts {{ offline.calendar_touches }}.</li>
+          <li>{{ offline.matrix_agent_wins }} of {{ offline.matrix_total }} hard cases are agent wins. The other is a deferral to a human, not a win.</li>
+        </ul>
+        <h4>Where it falls short</h4>
+        <ul class="evidence__list">
+          <li>The offline stand-in has no escalate branch, so its {{ offline.agent_distribution.get('ESCALATE', 0) }} is true by construction. It shows the envelope and the routing work, not that the stand-in has judgment.</li>
+          <li>No figure here measures money recovered. The ledger has no payment outcome simulator, so none is claimed.</li>
+        </ul>
+      </article>
+
+      <article class="evidence__col" aria-labelledby="live-title">
+        <h3 id="live-title">Live, recorded runs</h3>
+        <p class="evidence__kind"><span class="plate plate-route">Live Gemini</span> Recorded, not recomputed on this page.</p>
+        <ul class="evidence__list">
+          <li>Seed {{ live.captured.seed }}, one captured run: {{ live.captured.withheld }} of {{ live.captured.calendar_notices }} calendar legal notices withheld.</li>
+          <li>Four seeds, {{ live.ablation.debtors }} decisions: the live model withheld {{ live.ablation.live_withheld }} of {{ live.ablation.calendar_notices }} calendar notices ({{ (live.ablation.live_withheld * 100 / live.ablation.calendar_notices) | round | int }}%). The envelope alone withheld {{ live.ablation.envelope_withheld }} ({{ (live.ablation.envelope_withheld * 100 / live.ablation.calendar_notices) | round | int }}%).</li>
+        </ul>
+        <h4>Where it falls short</h4>
+        <ul class="evidence__list">
+          <li>It still sent {{ live.ablation.live_sent }} legal notices, {{ live.ablation.live_protected_sent }} of them to a protected account. Every notice goes to human review before a debtor sees it.</li>
+          <li>It waited on {{ live.ablation.reliable_late_payers_waited }} of {{ live.ablation.reliable_late_payers }} reliable late payers and handed {{ live.ablation.handoffs_chosen }} of {{ live.ablation.model_decisions }} accounts to a human.</li>
+          <li>It matched the authored labels on {{ live.ablation.live_labelled_correct }} of {{ live.ablation.labelled }} debtors. The rule-based stand-in matches all {{ live.ablation.labelled }}, but the labels and the stand-in share rules, so that comparison is circular.</li>
+          <li>Notices sent on seed {{ live.captured.seed }} were {{ live.ablation.notices_by_run | join(', ') }} across three runs. Run-to-run noise is as large as some gaps between arms.</li>
+          <li>The live arm was served almost entirely by a Flash-Lite model, not the configured primary. Read these figures as Flash-Lite behaviour.</li>
+        </ul>
+        <p class="evidence__source">The ablation shows what the strategist slot adds to the pipeline, not that a model is needed to fill it. Method and every table: <a href="https://github.com/uditdaftary/RPay-build-recovery-agent/blob/main/ABLATION.md" target="_blank" rel="noopener noreferrer">ABLATION.md<span class="sr-only"> (opens in a new tab)</span></a>.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ close #}
+<section class="close" id="close" aria-labelledby="close-title">
+  <div class="close__inner">
+    <h2 id="close-title" class="section-title">See a decision made</h2>
+    <p>Run the demo to watch one decision made end to end. The app behind it is open: the debtor resolution page, the operator console, the decision log and the benchmark.</p>
+    <div class="cluster">
+      <a href="/demo" class="btn btn-primary btn-lg">Run the demo</a>
+      <a href="/app" class="btn btn-secondary btn-lg">Open the app</a>
+    </div>
+    <p class="close__note">The ledger is synthetic and Razorpay runs in test mode. No real money moves.</p>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% include "_anime.html" %}
+<script defer src="/static/js/home.js"></script>
 {% endblock %}

@@ -37,7 +37,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
-from app import audit, config, contacts, llm, razorpay_gateway, replay, store
+from app import audit, config, contacts, home, llm, razorpay_gateway, replay, store
 from app.config import PROJECT_ROOT, business_today
 from app.contact_history import MAX_PROMISE_WINDOWS_WITHOUT_SETTLEMENT
 from app.disputes import (
@@ -567,11 +567,16 @@ def health() -> dict[str, object]:
 
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request) -> HTMLResponse:
-    rows = [
-        {"token": t, "amount_display": format_inr(_balance_paise(INVOICES[t])), **INVOICES[t]}
-        for t in demo_tokens()
-    ]
-    return templates.TemplateResponse(request, "index.html", {"invoices": rows})
+    """The explainer. Every figure comes from `app.home`, which runs the real envelope."""
+    context = home.home_context()
+    debtor = context["debtor"]
+    debtor["amount_display"] = format_inr(debtor["amount_paise"])
+    # Existence only, so the page never waits on the durable store. The resolution page
+    # itself hydrates and decides what the buyer sees.
+    path = context["decision"]["resolution_path"]
+    context["resolution_href"] = path if path and path.rsplit("/", 1)[-1] in INVOICES else None
+    context["amount_display"] = debtor["amount_display"]
+    return templates.TemplateResponse(request, "index.html", context)
 
 
 @app.get("/r/{token}", response_class=HTMLResponse)

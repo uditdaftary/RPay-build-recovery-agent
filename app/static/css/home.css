@@ -1,0 +1,972 @@
+/*
+ * Home page: the explainer. Colour, type and components come from tokens.css and
+ * components.css; this file only lays out the page and draws the interlocking frame.
+ *
+ * The frame is a signal cabin's lever row. Each lever is a button. Its state is carried by
+ * the list item around it (data-state: locked or free; data-pull: rest, pulled, thrown), so
+ * the feeder and lamp above the button, which come first in the markup, can follow it.
+ *
+ * Signal red appears here for locked levers (the lamp) and the Escalate knob, nowhere else.
+ * Amber is the lit route. Blue is the interlock held. Every transition is 150 to 250ms.
+ */
+
+.home-wrap {
+  max-width: none;
+  padding: 0;
+}
+
+/* ---- Backdrops ---------------------------------------------------------------
+   A poster always. home.js swaps in a muted video and ties its time to scroll when the
+   screen is wide and motion is allowed. Decorative: the veil is a flat tint, so text over
+   it keeps its contrast whatever frame is showing. */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: var(--ground-deep);
+}
+
+.backdrop__poster,
+.backdrop__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.backdrop__veil {
+  position: absolute;
+  inset: 0;
+  background: rgb(28 36 32 / 0.8);
+}
+
+/* ---- Hero -------------------------------------------------------------------- */
+.hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  min-height: calc(100vh - var(--nav-height));
+}
+
+.hero__inner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-7) var(--space-5);
+}
+
+.hero h1 {
+  margin-bottom: var(--space-4);
+  font-size: clamp(var(--step-3), 1.1rem + 1.5vw, var(--step-4));
+  line-height: 1.15;
+}
+
+.hero__lede {
+  margin-bottom: var(--space-5);
+  color: var(--text);
+}
+
+@media (min-width: 1024px) {
+  .hero__inner {
+    grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
+    gap: var(--space-7);
+    align-items: center;
+  }
+}
+
+/* ---- The frame ---------------------------------------------------------------- */
+.frame {
+  min-width: 0;
+  padding: var(--space-5);
+  background: var(--ground);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+}
+
+.frame__case {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  max-width: none;
+  font-size: var(--step-dense);
+  line-height: var(--leading-dense);
+}
+
+.frame__debtor {
+  color: var(--text);
+}
+
+/* The track: a trunk with the debtor entering at one end and the resolution page at the other. */
+.track {
+  position: relative;
+  height: 40px;
+  margin-top: var(--space-4);
+}
+
+.track__line {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--edge);
+}
+
+.track__lit {
+  position: absolute;
+  inset: 0;
+  background: var(--route);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--duration-slow) var(--ease-out);
+}
+
+.track__station {
+  position: absolute;
+  bottom: 6px;
+  padding: 2px var(--space-2);
+  font-family: var(--font-label);
+  font-size: var(--step-label);
+  font-weight: var(--weight-strong);
+  line-height: 1.4;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--ground-deep);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  transition: background-color var(--duration) var(--ease-out),
+    border-color var(--duration) var(--ease-out), color var(--duration) var(--ease-out);
+}
+
+.track__station:first-child {
+  left: 0;
+}
+
+.track__station--out {
+  right: 0;
+  pointer-events: none;
+}
+
+.frame.is-routed .track__lit {
+  transform: scaleX(1);
+}
+
+.frame.is-routed .track__station--out {
+  color: var(--on-route);
+  background: var(--route);
+  border-color: var(--route);
+  pointer-events: auto;
+}
+
+/* The levers. */
+.levers {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.levers__item {
+  position: relative;
+  padding-top: 28px;
+}
+
+/* Feeder and lamp join the trunk to the lever. Locked: the feeder is dim and the lamp is
+   signal red. Thrown: both are amber. */
+.lever__feeder {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 2px;
+  height: 28px;
+  margin-left: -1px;
+  background: var(--edge);
+  transition: background-color var(--duration) var(--ease-out);
+}
+
+.lever__lamp {
+  position: absolute;
+  top: 14px;
+  left: -4px;
+  width: 10px;
+  height: 10px;
+  background: var(--ground-deep);
+  border: 1px solid var(--edge);
+  transition: background-color var(--duration) var(--ease-out),
+    border-color var(--duration) var(--ease-out);
+}
+
+.levers__item[data-state="locked"] .lever__feeder {
+  background: var(--hairline);
+}
+
+.levers__item[data-state="locked"] .lever__lamp {
+  background: var(--signal);
+  border-color: var(--signal);
+}
+
+.levers__item[data-pull="pulled"] .lever__lamp {
+  background: var(--text);
+  border-color: var(--text);
+}
+
+.levers__item[data-pull="thrown"] .lever__feeder {
+  background: var(--route);
+}
+
+.levers__item[data-pull="thrown"] .lever__lamp {
+  background: var(--route);
+  border-color: var(--route);
+}
+
+.lever {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-2) var(--space-1) var(--space-3);
+  font: inherit;
+  color: var(--text);
+  text-align: center;
+  background: var(--ground-deep);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.lever:hover,
+.levers__item.is-current .lever {
+  border-color: var(--edge);
+}
+
+.levers__item.is-current .lever {
+  border-color: var(--text);
+}
+
+/* A fixed height, so levers with a long plate and levers with none stand level. */
+.lever__guard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  height: 80px;
+}
+
+.lever__guard .plate {
+  padding: 2px var(--space-1);
+  white-space: normal;
+  text-align: center;
+}
+
+.lever__more {
+  font-size: var(--step-label);
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+.lever__art {
+  width: 80px;
+  max-width: 100%;
+  height: 140px;
+}
+
+.lever__number {
+  min-width: 24px;
+  justify-content: center;
+}
+
+.lever__name .plate {
+  white-space: normal;
+  text-align: center;
+}
+
+/* Lever art. The arm pivots at the base; a locked lever carries a blue bar across its path. */
+.lever__slot {
+  fill: var(--ground);
+  stroke: var(--hairline);
+}
+
+.lever__rod {
+  fill: var(--lever);
+  stroke: var(--edge);
+}
+
+.lever__knob {
+  fill: var(--lever);
+  stroke: var(--text);
+  stroke-width: 1.5;
+  transition: fill var(--duration) var(--ease-out);
+}
+
+.lever[data-lever="ESCALATE"] .lever__knob {
+  fill: var(--signal);
+}
+
+.levers__item[data-pull="thrown"] .lever__knob {
+  fill: var(--route);
+}
+
+.lever__lock {
+  fill: var(--lock);
+  stroke: var(--lock-text);
+}
+
+.lever__base {
+  fill: var(--lever);
+  stroke: var(--edge);
+}
+
+.lever__arm {
+  transform-origin: 34px 128px;
+  transform: rotate(-12deg);
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.levers__item[data-pull="pulled"] .lever__arm {
+  transform: rotate(6deg);
+}
+
+.levers__item[data-pull="thrown"] .lever__arm {
+  transform: rotate(18deg);
+}
+
+/* A locked lever pulled: it moves a few degrees, meets the bar and comes back. */
+@keyframes lever-resist {
+  0% {
+    transform: rotate(-12deg);
+  }
+  35% {
+    transform: rotate(-4deg);
+  }
+  55% {
+    transform: rotate(-8deg);
+  }
+  75% {
+    transform: rotate(-6deg);
+  }
+  100% {
+    transform: rotate(-12deg);
+  }
+}
+
+.levers__item.is-resisting .lever__arm {
+  animation: lever-resist var(--duration-slow) var(--ease-out);
+}
+
+.levers__item.is-resisting .lever__lock {
+  fill: var(--lock-text);
+}
+
+/* The readout names what the visitor just pulled. */
+.readout {
+  min-height: 176px;
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  font-size: var(--step-dense);
+  line-height: var(--leading-dense);
+  border-top: 1px solid var(--hairline);
+}
+
+.readout p {
+  max-width: none;
+}
+
+.readout p + p {
+  margin-top: var(--space-2);
+}
+
+.readout__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.readout__grounds {
+  margin: var(--space-2) 0 0 1.2em;
+}
+
+.readout__grounds li + li {
+  margin-top: var(--space-1);
+}
+
+/* Narrow screens: the levers become a list, one row each. */
+@media (max-width: 720px) {
+  .hero__inner {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .frame {
+    padding: var(--space-4);
+  }
+
+  .levers {
+    grid-template-columns: 1fr;
+  }
+
+  .levers__item {
+    padding-top: 0;
+  }
+
+  .lever__feeder {
+    display: none;
+  }
+
+  .lever {
+    display: grid;
+    grid-template-columns: 28px 28px minmax(0, 1fr);
+    grid-template-areas:
+      "art number name"
+      "art guard guard";
+    align-items: center;
+    column-gap: var(--space-3);
+    row-gap: var(--space-1);
+    min-height: 68px;
+    padding: var(--space-2) var(--space-3);
+    text-align: left;
+  }
+
+  .lever__art {
+    grid-area: art;
+    width: 28px;
+    height: 66px;
+  }
+
+  .lever__number {
+    grid-area: number;
+  }
+
+  .lever__name {
+    grid-area: name;
+  }
+
+  .lever__guard {
+    grid-area: guard;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    height: auto;
+  }
+
+  .lever__guard .plate {
+    text-align: left;
+  }
+}
+
+/* ---- Story: one debtor, four steps ---------------------------------------------- */
+/* The backdrop and the content share one grid cell, so the sticky backdrop stays inside the
+   section instead of hanging out of its bottom edge (a negative margin lets it do that). */
+.story {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--hairline);
+}
+
+.story__backdrop {
+  position: sticky;
+  top: 0;
+  z-index: 0;
+  grid-area: 1 / 1;
+  align-self: start;
+  height: 100vh;
+  pointer-events: none;
+}
+
+.story__backdrop .backdrop {
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+.story__backdrop .backdrop[data-backdrop="route"] {
+  opacity: 0;
+}
+
+.story[data-phase="route"] .backdrop[data-backdrop="route"] {
+  opacity: 1;
+}
+
+.story[data-phase="route"] .backdrop[data-backdrop="interlock"] {
+  opacity: 0;
+}
+
+.story .backdrop__veil {
+  background: rgb(28 36 32 / 0.86);
+}
+
+.story__inner {
+  position: relative;
+  z-index: 1;
+  grid-area: 1 / 1;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-9) var(--space-5);
+}
+
+.story__head {
+  max-width: 62ch;
+  margin-bottom: var(--space-8);
+}
+
+.story__head p {
+  margin-top: var(--space-2);
+}
+
+.story__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: var(--space-8);
+  align-items: start;
+}
+
+/* The steps stand on a rail. It lights as the visitor scrolls through them. */
+.story__steps {
+  position: relative;
+  padding-left: var(--space-6);
+  list-style: none;
+}
+
+.story__steps::before,
+.story__steps::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+}
+
+.story__steps::before {
+  background: var(--edge);
+}
+
+.story__steps::after {
+  background: var(--route);
+  transform: scaleY(var(--story-progress, 0));
+  transform-origin: top;
+}
+
+.step {
+  position: relative;
+  min-height: 60vh;
+  padding-bottom: var(--space-7);
+}
+
+.step::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: calc(-1 * var(--space-6));
+  width: 8px;
+  height: 8px;
+  background: var(--ground-deep);
+  border: 2px solid var(--edge);
+  box-sizing: content-box;
+  margin: -2px 0 0 -1px;
+  transition: background-color var(--duration) var(--ease-out),
+    border-color var(--duration) var(--ease-out);
+}
+
+.step.is-active::before {
+  background: var(--route);
+  border-color: var(--route);
+}
+
+.step h3 {
+  margin-bottom: var(--space-2);
+  font-size: var(--step-2);
+}
+
+.step p {
+  max-width: 46ch;
+}
+
+/* Inline panels are for narrow screens; the stage replaces them on wide ones. */
+.step__panel {
+  display: none;
+  margin-top: var(--space-4);
+}
+
+.story__stage {
+  position: sticky;
+  top: calc(var(--nav-height) + var(--space-6));
+}
+
+/* The case file. */
+.case {
+  padding: var(--space-5);
+  background: var(--raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  font-size: var(--step-dense);
+  line-height: var(--leading-dense);
+}
+
+.case--stage {
+  position: relative;
+  min-height: 440px;
+}
+
+.case__panel {
+  position: absolute;
+  inset: var(--space-5);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--duration) var(--ease-out), visibility var(--duration) var(--ease-out);
+}
+
+.case__panel.is-active {
+  visibility: visible;
+  opacity: 1;
+}
+
+.case__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.case__title {
+  font-size: var(--step-1);
+}
+
+.case__facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.case__facts dt {
+  color: var(--text-muted);
+}
+
+.case__facts dd {
+  text-align: right;
+}
+
+.case__note {
+  margin-top: var(--space-4);
+  max-width: none;
+  color: var(--text-muted);
+}
+
+.case__levers {
+  list-style: none;
+}
+
+.case__levers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.case__levers .plate-brass {
+  min-width: 24px;
+  justify-content: center;
+}
+
+.case__levers li > .plate:last-child {
+  margin-left: auto;
+}
+
+.case__thrown {
+  max-width: none;
+  margin-bottom: var(--space-3);
+}
+
+.case__thrown .plate {
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--step-1);
+}
+
+.case__reasoning {
+  max-width: none;
+}
+
+.case__subhead {
+  margin: var(--space-4) 0 var(--space-2);
+  max-width: none;
+  color: var(--text-muted);
+}
+
+.case__rejected {
+  list-style: none;
+}
+
+.case__rejected li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.case__route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.case__route li + li::before {
+  content: "";
+  display: inline-block;
+  width: 24px;
+  height: 2px;
+  margin-right: var(--space-3);
+  vertical-align: middle;
+  background: var(--route);
+}
+
+@media (max-width: 899px) {
+  .story__inner {
+    padding: var(--space-7) var(--space-4);
+  }
+
+  .story__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .story__stage {
+    display: none;
+  }
+
+  .step__panel {
+    display: block;
+  }
+
+  .step {
+    min-height: 0;
+  }
+}
+
+/* ---- Problem and evidence bands --------------------------------------------------- */
+.band {
+  padding: var(--space-9) 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.band__inner,
+.close__inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+}
+
+.band__head {
+  margin-bottom: var(--space-7);
+}
+
+.band__head p {
+  margin-top: var(--space-3);
+}
+
+.band__source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.tally {
+  max-width: 720px;
+  margin-bottom: var(--space-8);
+  overflow-x: auto;
+  background: var(--raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+.tally__table tbody th {
+  padding: 10px 14px;
+  font-weight: var(--weight-regular);
+  text-align: left;
+  background: none;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.tally__table tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.tally__table td {
+  min-width: 120px;
+}
+
+.tally__count {
+  display: block;
+  font-weight: var(--weight-strong);
+}
+
+.tally__bar {
+  display: block;
+  height: 4px;
+  margin: var(--space-1) 0 0 auto;
+  background: var(--edge);
+}
+
+.tally__bar--agent {
+  background: var(--route);
+}
+
+.board__title {
+  margin-bottom: var(--space-4);
+  font-size: var(--step-1);
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-7);
+  list-style: none;
+}
+
+.board__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.board__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.board__name {
+  font-weight: var(--weight-medium);
+}
+
+.board__age {
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.board__plates {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--space-2) var(--space-5);
+}
+
+.board__calendar,
+.board__agent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--step-dense);
+}
+
+.board__label {
+  color: var(--text-muted);
+}
+
+.evidence {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-7);
+}
+
+.evidence__col {
+  min-width: 0;
+  padding-top: var(--space-4);
+  border-top: 2px solid var(--edge);
+}
+
+.evidence__kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0 var(--space-3);
+  max-width: none;
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.evidence__col h4 {
+  margin: var(--space-5) 0 var(--space-1);
+}
+
+.evidence__list {
+  list-style: none;
+}
+
+.evidence__list li {
+  max-width: 62ch;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.evidence__source {
+  margin-top: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.close {
+  padding: var(--space-9) 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.close .cluster {
+  margin-top: var(--space-5);
+}
+
+.close p {
+  margin-top: var(--space-3);
+}
+
+.close .close__note {
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+@media (max-width: 899px) {
+  .band,
+  .close {
+    padding: var(--space-7) 0;
+  }
+
+  .band__inner,
+  .close__inner {
+    padding: 0 var(--space-4);
+  }
+
+  .board,
+  .evidence {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .hero__actions .btn {
+    width: 100%;
+  }
+}
