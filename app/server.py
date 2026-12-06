@@ -290,7 +290,11 @@ def _visitor_invoices(scope: sandbox.Visitor) -> dict[str, dict]:
         shared = _SHARED_INVOICES.get(invoice_id)
         if shared is None:
             continue
-        invoice = {k: deepcopy(v) for k, v in shared.items() if k not in RUNTIME_INVOICE_FIELDS}
+        # `.copy()` first: hydration or a door on another thread can add a key to the shared
+        # invoice mid-iteration, and dict.copy is one atomic call under the GIL.
+        invoice = {
+            k: deepcopy(v) for k, v in shared.copy().items() if k not in RUNTIME_INVOICE_FIELDS
+        }
         invoice.update(deepcopy(runtime))
         view[invoice_id] = invoice
     if scope.sandbox_id is not None:
