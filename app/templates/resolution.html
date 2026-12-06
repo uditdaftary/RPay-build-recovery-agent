@@ -186,8 +186,10 @@
     color: var(--text-muted);
   }
 
-  .door--closed input,
-  .door--closed textarea {
+  /* Three class-level selectors: the global form rule is input:not():not(), which is as
+     specific as two and would otherwise keep the field looking live. */
+  .door--closed .field input:disabled,
+  .door--closed .field textarea:disabled {
     color: var(--text-muted);
     background: transparent;
     border-style: dashed;
