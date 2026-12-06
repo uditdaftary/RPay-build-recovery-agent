@@ -351,3 +351,15 @@ def test_late_capture_after_sandbox_prune_returns_200(backend: FakeGateway) -> N
     _post_webhook(_deliver_capture(order_id, 10_000, "pay_late"))
     assert _invoice_as(None, token)["status"] == "OVERDUE"
     assert [r.get("order_id") for r in _shared_events() if r.get("event") == "webhook.unmatched_order"] == [order_id]
+
+
+def test_a_freshly_booted_host_still_prunes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """time.monotonic() can start near zero; the first write must prune regardless."""
+    store.reset_sandboxes_for_tests()
+    calls: list[int] = []
+    monkeypatch.setattr(store, "prune_sandboxes", lambda: calls.append(1))
+    monkeypatch.setattr(store.time, "monotonic", lambda: 5.0)
+    store._maybe_prune_sandboxes()
+    store._maybe_prune_sandboxes()
+    assert calls == [1]
+    store.reset_sandboxes_for_tests()

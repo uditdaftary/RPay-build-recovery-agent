@@ -575,7 +575,9 @@ _sandbox_invoices: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
 _sandbox_orders: dict[str, tuple[float, str]] = {}
 _sandbox_payments: dict[tuple[str, str], float] = {}
 _sandbox_events: dict[str, list[tuple[float, dict[str, Any]]]] = {}
-_last_sandbox_prune = 0.0
+# None until the first prune. Not 0.0: time.monotonic() counts from an unspecified point
+# (boot, on Linux), so a host up for under the interval would never prune.
+_last_sandbox_prune: float | None = None
 
 
 def _as_stored(value: dict[str, Any]) -> dict[str, Any]:
@@ -625,7 +627,7 @@ def prune_sandboxes(now: float | None = None) -> None:
 def _maybe_prune_sandboxes() -> None:
     global _last_sandbox_prune
     now = time.monotonic()
-    if now - _last_sandbox_prune < _SANDBOX_PRUNE_INTERVAL_SECONDS:
+    if _last_sandbox_prune is not None and now - _last_sandbox_prune < _SANDBOX_PRUNE_INTERVAL_SECONDS:
         return
     _last_sandbox_prune = now
     prune_sandboxes()
@@ -793,4 +795,4 @@ def reset_sandboxes_for_tests() -> None:
         _sandbox_orders.clear()
         _sandbox_payments.clear()
         _sandbox_events.clear()
-    _last_sandbox_prune = 0.0
+    _last_sandbox_prune = None
