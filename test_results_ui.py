@@ -86,10 +86,11 @@ class TestResultsUIAndAPI(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response.headers["content-type"])
         body = response.text
-        self.assertIn("Evaluation benchmark &amp; counterfactual", body)
-        self.assertIn("Portfolio overview", body)
-        self.assertIn("strategy distribution", body)
-        self.assertIn("Hard-case adjudication matrix", body)
+        self.assertIn("<h1>Agent against the calendar, seed 42</h1>", body)
+        self.assertIn("<title>Agent against the calendar, seed 42 | PayUpPal</title>", body)
+        self.assertIn("Portfolio and results", body)
+        self.assertIn("Which move each side chose", body)
+        self.assertIn("Eight hard cases", body)
         self.assertIn("Kaveri Textiles", body)
         self.assertIn("Silverline Interiors", body)
         self.assertIn('href="/operator"', body)
@@ -181,6 +182,39 @@ class TestResultsPageHonesty(unittest.TestCase):
                 text = BeautifulSoup(self.client.get("/results").text, "html.parser").get_text(" ", strip=True)
             self.assertIn(expected, text)
             self.assertNotIn("Agent (offline stand-in)", text)
+
+    def test_the_stat_cards_carry_a_title_and_a_figure_and_no_tag_plate(self):
+        soup = BeautifulSoup(self.client.get("/results").text, "html.parser")
+        cards = soup.select(".stat-card")
+        self.assertEqual(len(cards), 6)
+        for card in cards:
+            self.assertIsNone(card.select_one(".plate"), card.get_text(" ", strip=True))
+        self.assertNotIn("Empirically grounded", soup.get_text())
+        # The one remaining plate in the section head is gone too.
+        self.assertIsNone(soup.select_one("#portfolio-heading").parent.select_one(".plate"))
+
+    def test_the_copy_is_plain_and_claims_nothing_the_run_does_not_back(self):
+        soup = BeautifulSoup(self.client.get("/results").text, "html.parser")
+        # A drafted subject is the product's own output, not this page's copy.
+        for subject in soup.select(".draft-subject"):
+            subject.decompose()
+        text = soup.get_text(" ", strip=True)
+        for phrase in (
+            "headline benchmark",
+            "deep causal",
+            "True collectible",
+            "naive",
+            "indiscriminate",
+            "Empirical",
+            "counterfactual",
+            "archetype",
+            "adjudication",
+            "1.46L",  # a figure the template wrote by hand, not one the run computed
+        ):
+            self.assertNotIn(phrase, text, phrase)
+        # "and", not an ampersand, anywhere a visitor reads it.
+        self.assertNotIn(" & ", text)
+        self.assertIn("The ledger is synthetic", text)
 
     def test_verdicts_and_archetypes_are_sentence_case(self):
         soup = BeautifulSoup(self.client.get("/results").text, "html.parser")

@@ -2,6 +2,7 @@
  * Results page layout. Colour, type and components come from tokens.css and components.css.
  * The grid and breakpoint rules below are asserted by test_ui_responsiveness_and_reactiveness.py.
  */
+
 .card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));

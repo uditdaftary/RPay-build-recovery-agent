@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import strategy_plate, label, LABELS %}
-{% block title %}Evaluation benchmark and counterfactual | PayUpPal{% endblock %}
+{% block title %}Agent against the calendar, seed {{ seed }} | PayUpPal{% endblock %}
 {% block nav_results %}active{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="/static/css/results.css">
@@ -10,12 +10,11 @@
 <header class="results-header">
   <div class="split">
     <div>
-      <h1>Evaluation benchmark &amp; counterfactual analysis</h1>
-      <p>Head-to-head empirical evaluation of {{ run.agent_label }} vs static calendar baseline policy across 70 invoices &amp; 20 debtors.</p>
+      <h1>Agent against the calendar, seed {{ seed }}</h1>
+      <p>The agent and a fixed calendar ladder each decide on the same {{ portfolio.total_invoices }} invoices across {{ portfolio.total_debtors }} debtors. The ledger is synthetic, and every figure reproduces from the seed.</p>
     </div>
     <div class="results-header__meta">
-      <span class="chip">RNG seed: <strong>{{ seed }}</strong></span>
-      <span class="chip">As-of: <strong>{{ as_of }}</strong></span>
+      <span class="chip">As of <strong>{{ as_of }}</strong></span>
       <span class="plate {% if run.mode == 'live' %}plate-route{% else %}plate-quiet{% endif %}" id="run-provenance">{{ run.label }}</span>
     </div>
   </div>
@@ -30,7 +29,7 @@
 </header>
 
 <!-- Evaluation controls -->
-<section class="panel block" aria-label="Evaluation parameters">
+<section class="panel block" aria-label="Run settings">
   <form id="eval-form" class="eval-form" method="GET" action="/results">
     {# A key holder's non-default seed needs the key on the next request too. #}
     {% if operator_key %}<input type="hidden" name="key" value="{{ operator_key }}">{% endif %}
@@ -44,102 +43,83 @@
     </div>
     <div class="eval-form__check">
       <input type="checkbox" id="input-live-llm" name="live_llm" value="true" {% if live_requested %}checked{% endif %}>
-      <label for="input-live-llm">Live LLM chain (Gemini API)</label>
+      <label for="input-live-llm">Ask the live model (Gemini)</label>
     </div>
     <div class="eval-form__actions">
-      <button type="submit" id="btn-submit-eval" class="btn btn-primary">Re-run evaluation</button>
-      <a href="/results?seed=42&amp;as_of=2026-08-26{% if operator_key %}&amp;key={{ operator_key | urlencode }}{% endif %}" class="btn btn-secondary">Reset (seed 42)</a>
+      <button type="submit" id="btn-submit-eval" class="btn btn-primary">Run again</button>
+      <a href="/results?seed=42&amp;as_of=2026-08-26{% if operator_key %}&amp;key={{ operator_key | urlencode }}{% endif %}" class="btn btn-secondary">Reset to the default run</a>
     </div>
   </form>
 </section>
 
-<!-- Portfolio overview and headline delta cards -->
+<!-- Portfolio and results -->
 <section class="block" aria-labelledby="portfolio-heading">
   <div class="split block-head block-head--tight">
-    <h2 id="portfolio-heading" class="block-title">Portfolio overview &amp; headline benchmark metrics</h2>
-    <span class="plate plate-quiet">Empirically grounded</span>
+    <h2 id="portfolio-heading" class="block-title">Portfolio and results</h2>
   </div>
 
   <div class="card-grid">
     <!-- Card 1: total book value -->
     <div class="stat-card">
-      <div class="stat-card-title">
-        <span>Total book value</span>
-        <span class="plate plate-quiet">Exposure</span>
-      </div>
+      <div class="stat-card-title">Total book value</div>
       <div class="stat-card-val">{{ portfolio.total_book_value_inr }}</div>
       <div class="stat-card-sub">
-        <strong>{{ portfolio.total_invoices }} invoices</strong> across <strong>{{ portfolio.total_debtors }} commercial debtors</strong>
+        <strong>{{ portfolio.total_invoices }} invoices</strong> across <strong>{{ portfolio.total_debtors }} debtors</strong>
       </div>
     </div>
 
-    <!-- Card 2: naive vs collectible balance -->
+    <!-- Card 2: outstanding on paper vs collectible -->
     <div class="stat-card">
-      <div class="stat-card-title">
-        <span>True collectible balance</span>
-        <span class="plate plate-quiet">Net of deductions</span>
-      </div>
+      <div class="stat-card-title">Collectible balance</div>
       <div class="stat-card-val">{{ portfolio.total_collectible_inr }}</div>
       <div class="stat-card-sub">
-        vs {{ portfolio.total_naive_outstanding_inr }} naive outstanding (Prevents ₹1.46L wrongful TDS dunning)
+        Outstanding on paper is {{ portfolio.total_naive_outstanding_inr }}. The difference is TDS the buyer withheld and bank transfers already paid.
       </div>
     </div>
 
-    <!-- Card 3: WAIT restraint share -->
+    <!-- Card 3: accounts held back -->
     <div class="stat-card">
-      <div class="stat-card-title">
-        <span>{{ label('strategy', 'WAIT') }} restraint share</span>
-        <span class="plate plate-quiet">Noise reduction</span>
-      </div>
+      <div class="stat-card-title">Accounts held back</div>
       <div class="stat-card-val">
         {{ comparative_metrics.agent_wait_restraint_pct }}%
-        <span class="stat-unit">vs {{ comparative_metrics.baseline_wait_restraint_pct }}% base</span>
+        <span class="stat-unit">against {{ comparative_metrics.baseline_wait_restraint_pct }}% for the calendar</span>
       </div>
       <div class="stat-card-sub">
-        <strong>{{ comparative_metrics.agent_wait_restraint_count }}/{{ comparative_metrics.total_evaluated_debtors }} accounts</strong> held back under reliable payer &amp; opt-out policy
+        <strong>{{ comparative_metrics.agent_wait_restraint_count }} of {{ comparative_metrics.total_evaluated_debtors }} accounts</strong> were left alone, because the payer is reliable or has opted out.
       </div>
     </div>
 
-    <!-- Card 4: reconciliation routing -->
+    <!-- Card 4: reconciliation -->
     <div class="stat-card">
-      <div class="stat-card-title">
-        <span>Reconciliation routing</span>
-        <span class="plate plate-quiet">Tax &amp; bank UTR</span>
-      </div>
+      <div class="stat-card-title">Sent to reconciliation</div>
       <div class="stat-card-val">
         {{ comparative_metrics.reconcile_routing_pct }}%
       </div>
       <div class="stat-card-sub">
-        <strong>{{ comparative_metrics.reconcile_routing_count }}/{{ comparative_metrics.total_evaluated_debtors }} accounts</strong> routed to Form 26AS TDS &amp; UTR verification
+        <strong>{{ comparative_metrics.reconcile_routing_count }} of {{ comparative_metrics.total_evaluated_debtors }} accounts</strong> went to a Form 26AS or bank UTR check instead of a payment request.
       </div>
     </div>
 
-    <!-- Card 5: prevented escalations -->
+    <!-- Card 5: escalations not sent -->
     <div class="stat-card">
-      <div class="stat-card-title">
-        <span>Prevented escalations</span>
-        <span class="plate plate-quiet">Relationship protection</span>
-      </div>
+      <div class="stat-card-title">Escalations not sent</div>
       <div class="stat-card-val">
-        {{ comparative_metrics.prevented_escalations_count }}/{{ comparative_metrics.total_evaluated_debtors }}
+        {{ comparative_metrics.prevented_escalations_count }} <span class="stat-unit">of {{ comparative_metrics.total_evaluated_debtors }}</span>
       </div>
       <div class="stat-card-sub">
-        100% of indiscriminate Day 30+ legal threat notices intercepted &amp; blocked
+        Accounts where the calendar sent a day 30 notice and the agent did not. The calendar sends it to every account past day 30, so read this beside the cases below.
       </div>
     </div>
 
-    <!-- Card 6: touch efficiency -->
+    <!-- Card 6: contacts per lakh collectible -->
     <div class="stat-card">
-      <div class="stat-card-title">
-        <span>Touch efficiency</span>
-        <span class="plate plate-quiet">Outreach ROI</span>
-      </div>
+      <div class="stat-card-title">Contacts per lakh</div>
       <div class="stat-card-val">
         {{ comparative_metrics.agent_touches_per_lakh }}
-        <span class="stat-unit">touches/Lakh</span>
+        <span class="stat-unit">per lakh collectible</span>
       </div>
       <div class="stat-card-sub">
-        Agent {{ comparative_metrics.agent_touches }} touches vs baseline {{ comparative_metrics.baseline_touches }} touches ({{ comparative_metrics.baseline_touches_per_lakh }}/Lakh)
+        The agent made {{ comparative_metrics.agent_touches }} contacts and the calendar {{ comparative_metrics.baseline_touches }} ({{ comparative_metrics.baseline_touches_per_lakh }} per lakh).
       </div>
     </div>
   </div>
@@ -149,12 +129,12 @@
 <section class="panel block" aria-labelledby="strat-dist-heading">
   <div class="split block-head">
     <div>
-      <h2 id="strat-dist-heading" class="block-title">Visual strategy distribution: {{ run.agent_label }} vs calendar baseline</h2>
-      <p class="section-note">Action breakdown demonstrating dynamic multi-door routing vs single-track calendar escalation</p>
+      <h2 id="strat-dist-heading" class="block-title">Which move each side chose</h2>
+      <p class="section-note">Debtors per move, as a share of the {{ comparative_metrics.total_evaluated_debtors | default(20) }} debtors.</p>
     </div>
     <div class="legend">
       <span class="legend__item"><span class="legend__swatch legend__swatch--agent"></span>{{ run.agent_label }}</span>
-      <span class="legend__item"><span class="legend__swatch legend__swatch--baseline"></span>Calendar baseline</span>
+      <span class="legend__item"><span class="legend__swatch legend__swatch--baseline"></span>Calendar</span>
     </div>
   </div>
 
@@ -180,8 +160,8 @@
 
           <!-- Baseline bar -->
           <div class="bar-row">
-            <span class="bar-label">Baseline</span>
-            <meter class="bar bar--baseline" min="0" max="100" value="{{ baseline_pct }}" aria-label="Calendar Baseline {{ label('strategy', strat) }}: {{ baseline_count }} of {{ total_evaluated }} accounts ({{ baseline_pct }}%)"></meter>
+            <span class="bar-label">Calendar</span>
+            <meter class="bar bar--baseline" min="0" max="100" value="{{ baseline_pct }}" aria-label="Calendar {{ label('strategy', strat) }}: {{ baseline_count }} of {{ total_evaluated }} accounts ({{ baseline_pct }}%)"></meter>
             <span class="bar-val">{{ baseline_count }} <small>({{ baseline_pct }}%)</small></span>
           </div>
         </div>
@@ -194,8 +174,8 @@
 <section class="panel" aria-labelledby="matrix-heading">
   <div class="split block-head">
     <div>
-      <h2 id="matrix-heading" class="block-title">Hard-case adjudication matrix (8 curated archetypes)</h2>
-      <p class="section-note">Head-to-head decision audits across commercial edge cases. Click any debtor row or press Enter to expand deep causal reasoning &amp; drafted copy previews.</p>
+      <h2 id="matrix-heading" class="block-title">Eight hard cases</h2>
+      <p class="section-note">Cases chosen because the calendar gets them wrong. Open a row for the reasoning and the drafted message.</p>
     </div>
     <div class="cluster cluster--tight">
       <button id="btn-expand-all" class="btn btn-secondary btn-sm">Expand all details</button>
@@ -203,14 +183,14 @@
     </div>
   </div>
 
-  <div class="table-wrap" role="region" aria-label="Adjudication matrix table" tabindex="0">
+  <div class="table-wrap" role="region" aria-label="Hard cases" tabindex="0">
     <table class="matrix-table">
       <thead>
         <tr>
-          <th scope="col" class="col-debtor">Debtor &amp; hard-case archetype</th>
-          <th scope="col" class="col-baseline">Baseline policy action</th>
-          <th scope="col" class="col-agent">{{ run.agent_label }} decision</th>
-          <th scope="col" class="col-verdict">Adjudication verdict</th>
+          <th scope="col" class="col-debtor">Debtor and case</th>
+          <th scope="col" class="col-baseline">Calendar action</th>
+          <th scope="col" class="col-agent">{{ run.agent_label }} action</th>
+          <th scope="col" class="col-verdict">Verdict</th>
           <th scope="col" class="col-action">Drill-down</th>
         </tr>
       </thead>
@@ -232,7 +212,7 @@
           </td>
           <td>
             {{ strategy_plate(baseline_parts[0]) }}{% if baseline_parts | length > 1 %}<span class="action-detail">({{ baseline_parts[1] }}</span>{% endif %}
-            <div class="cell-sub">Single-track calendar dunning</div>
+            <div class="cell-sub">Fixed ladder</div>
           </td>
           <td>
             {{ strategy_plate(agent_parts[0]) }}{% if agent_parts | length > 1 %}<span class="action-detail">({{ agent_parts[1] }}</span>{% endif %}
@@ -265,37 +245,37 @@
               <!-- Left column: debtor profile and why the baseline erred -->
               <div>
                 <div>
-                  <h3 class="details-heading">Debtor context &amp; profile</h3>
+                  <h3 class="details-heading">Debtor profile</h3>
                   <p>{{ item.debtor_profile | default(item.rationale) | plain_enums }}</p>
                 </div>
 
                 <div class="callout callout-fault">
-                  <h3 class="details-heading">Why baseline erred</h3>
-                  <p>{{ item.why_baseline_erred | default("Applied rigid calendar-based escalation blind to account state nuances.") | plain_enums }}</p>
+                  <h3 class="details-heading">Where the calendar went wrong</h3>
+                  <p>{{ item.why_baseline_erred | default("Applied the calendar ladder without reading the account state.") | plain_enums }}</p>
                 </div>
               </div>
 
               <!-- Right column: why the agent won and the copy trigger -->
               <div>
                 <div class="callout callout-settled">
-                  <h3 class="details-heading">Why agent won</h3>
+                  <h3 class="details-heading">What the agent did instead</h3>
                   <p>{{ item.why_agent_won | default(item.rationale) | plain_enums }}</p>
                 </div>
 
                 {% if item.drafted_copy_preview %}
                 <div class="callout">
                   <div class="draft-meta">
-                    <h3 class="details-heading">Drafted outreach copy</h3>
+                    <h3 class="details-heading">Drafted message</h3>
                     <span class="plate plate-quiet">{{ label('channel', item.drafted_copy_preview.channel) }} &bull; {{ label('language', item.drafted_copy_preview.language) }}</span>
                   </div>
                   <div class="draft-subject">
-                    Subject: {{ item.drafted_copy_preview.subject | default('(No Subject - WhatsApp Template)', true) }}
+                    Subject: {{ item.drafted_copy_preview.subject | default('(none, WhatsApp template)', true) }}
                   </div>
-                  <button class="btn btn-primary btn-sm" onclick="openCopyModal({{ loop.index0 }}, this)" aria-label="Open full draft preview for {{ item.debtor_name }}">Open full draft preview</button>
+                  <button class="btn btn-primary btn-sm" onclick="openCopyModal({{ loop.index0 }}, this)" aria-label="Open the full draft for {{ item.debtor_name }}">Open the full draft</button>
                 </div>
                 {% else %}
                 <div class="callout">
-                  <p class="text-muted"><em>Outbound communication suppressed by policy envelope ({% if item.agent_strategy == 'WAIT' %}Zero-touch {{ label('strategy', 'WAIT') }} restraint{% else %}Defers to human credit specialist{% endif %}).</em></p>
+                  <p class="text-muted">No message is drafted. {% if item.agent_strategy == 'WAIT' %}The agent waits on this account.{% else %}A person takes this account.{% endif %}</p>
                 </div>
                 {% endif %}
               </div>
@@ -312,7 +292,7 @@
 <dialog id="copy-modal" class="dialog dialog-wide" closedby="any" aria-labelledby="modal-debtor-title">
   <div class="dialog-header">
     <div class="modal-titles">
-      <h3 id="modal-debtor-title">Drafted communication copy</h3>
+      <h3 id="modal-debtor-title">Drafted message</h3>
       <p id="modal-debtor-sub"></p>
     </div>
     <button class="btn btn-secondary btn-sm" onclick="closeCopyModal()" aria-label="Close dialog">
@@ -321,20 +301,20 @@
   </div>
 
   <div class="dialog-body">
-    <!-- Metadata plates -->
+    <!-- Channel, language and tone -->
     <div id="modal-badges" class="modal-badges"></div>
 
     <!-- Subject box -->
     <div class="modal-block">
-      <div class="label modal-label">Subject line</div>
+      <div class="label modal-label">Subject</div>
       <div id="modal-subject" class="modal-subject"></div>
     </div>
 
     <!-- Body box -->
     <div class="modal-block">
       <div class="modal-block__bar">
-        <div class="label">Message body copy</div>
-        <button id="btn-copy-clipboard" class="btn btn-primary btn-sm" onclick="copyModalBodyToClipboard()" aria-label="Copy outreach message to clipboard">
+        <div class="label">Message body</div>
+        <button id="btn-copy-clipboard" class="btn btn-primary btn-sm" onclick="copyModalBodyToClipboard()" aria-label="Copy the message to the clipboard">
           <span class="btn-copy-text">Copy message</span>
           <span class="btn-icon" aria-hidden="true">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
@@ -444,9 +424,9 @@
     if (!item || !item.drafted_copy_preview) return;
     const copy = item.drafted_copy_preview;
 
-    document.getElementById("modal-debtor-title").innerText = item.debtor_name + ": outreach copy";
+    document.getElementById("modal-debtor-title").innerText = item.debtor_name + ": drafted message";
     document.getElementById("modal-debtor-sub").innerText = "Strategy: " + labelOf("strategy", item.agent_strategy) + " (" + (item.archetype || item.case_name) + "), evaluated decision";
-    document.getElementById("modal-subject").innerText = copy.subject || "(No Subject - WhatsApp Template)";
+    document.getElementById("modal-subject").innerText = copy.subject || "(none, WhatsApp template)";
     document.getElementById("modal-body").innerText = copy.body || "";
 
     const badgesContainer = document.getElementById("modal-badges");
@@ -476,7 +456,7 @@
     badgesContainer.appendChild(makePlate(
       isClean ? "plate-settled" : "plate-route",
       shieldSvg,
-      isClean ? "Anti-dark-pattern: verified clean" : "Anti-dark-pattern: rewritten by filter"
+      isClean ? "Passed the dark-pattern filter" : "Rewritten by the dark-pattern filter"
     ));
 
     const compliance = document.getElementById("modal-compliance");
@@ -484,8 +464,8 @@
     compliance.className = "callout modal-compliance " + (isClean ? "callout-settled" : "callout-route");
     complianceText.className = "modal-compliance__text " + (isClean ? "text-settled" : "text-route");
     complianceText.innerHTML = isClean
-      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg> <span>Verified anti-dark-pattern compliant &bull; Razorpay link attached</span>'
-      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg> <span>Original draft tripped the anti-dark-pattern filter and was replaced with compliant fallback copy</span>';
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg> <span>Passed the dark-pattern filter as drafted.</span>'
+      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg> <span>The first draft tripped the dark-pattern filter and was replaced with fallback copy.</span>';
 
     if (typeof copyModal.showModal === "function") {
       copyModal.showModal();
@@ -538,7 +518,7 @@
 
     function setSuccess() {
       if (textSpan && iconSpan) {
-        textSpan.innerText = "Copied to clipboard!";
+        textSpan.innerText = "Copied";
         iconSpan.innerHTML = checkSvg;
         setTimeout(() => {
           textSpan.innerText = "Copy message";
@@ -546,7 +526,7 @@
         }, 1800);
       } else {
         const orig = btn.innerText;
-        btn.innerText = "Copied to clipboard!";
+        btn.innerText = "Copied";
         setTimeout(() => { btn.innerText = orig; }, 1800);
       }
     }
@@ -576,9 +556,9 @@
       if (sel) { sel.removeAllRanges(); sel.addRange(range); }
     }
     if (textSpan) {
-      textSpan.innerText = "Select text above to copy";
+      textSpan.innerText = "Select the text to copy it";
     } else {
-      btn.innerText = "Select text above to copy";
+      btn.innerText = "Select the text to copy it";
     }
     setTimeout(() => {
       if (textSpan) { textSpan.innerText = originalText; if (iconSpan) iconSpan.innerHTML = copySvg; }
