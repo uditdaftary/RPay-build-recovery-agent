@@ -187,9 +187,8 @@
   color: var(--text-muted);
 }
 
-/* The top of the aging ramp: brighter text and edge, still no hue. */
+/* The top of the aging ramp: brighter text only, still no hue. */
 .plate-emphatic {
-  border-color: var(--text);
   color: var(--text-strong);
 }
 
