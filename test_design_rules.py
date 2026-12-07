@@ -200,9 +200,15 @@ class TestDesignRules(unittest.TestCase):
         had a page-level block until they moved to operator.css and resolution.css."""
         for path in TEMPLATES:
             self.assertIsNone(re.search(r"<style", read(path)), f"{path.name} has a style block")
-        for page, sheet in (("operator.html", "operator.css"), ("resolution.html", "resolution.css")):
+        # Each moved sheet holds the page's own rules: a selector the page's markup uses.
+        for page, sheet, selector in (
+            ("operator.html", "operator.css", ".op-header"),
+            ("resolution.html", "resolution.css", ".resolution-container"),
+        ):
             self.assertIn(f'href="/static/css/{sheet}"', read(APP / "templates" / page))
-            self.assertIn(".", read(APP / "static" / "css" / sheet))
+            class_name = selector.lstrip(".")
+            self.assertTrue(class_name in read(APP / "templates" / page), f"{page} no longer uses {class_name}")
+            self.assertRegex(read(APP / "static" / "css" / sheet), re.escape(selector) + r"\s*\{")
 
     def test_signal_red_stays_with_escalate_and_the_locked_state(self):
         """Signal red marks ESCALATE and locked levers only (see tokens.css)."""
