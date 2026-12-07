@@ -189,11 +189,14 @@ class TestUIResponsivenessAndReactiveness(unittest.TestCase):
     def test_results_css_breakpoint_rules(self):
         response = self.client.get("/results")
         self.assertEqual(response.status_code, 200)
-        html = response.text
+        # The page's layout lives in its own stylesheet, linked from the head, not inline.
+        self.assertIn('href="/static/css/results.css"', response.text)
+        self.assertNotIn("<style", response.text)
+        css = self.client.get("/static/css/results.css").text
 
-        self.assertIn("@media (max-width: 768px)", html)
-        self.assertIn(".details-box { grid-template-columns: 1fr; }", html)
-        self.assertIn("grid-template-columns: repeat(auto-fit, minmax(280px, 1fr))", html)
+        self.assertIn("@media (max-width: 768px)", css)
+        self.assertIn(".details-box { grid-template-columns: 1fr; }", css)
+        self.assertIn("grid-template-columns: repeat(auto-fit, minmax(280px, 1fr))", css)
 
     def test_operator_console_authenticated_elements(self):
         with patch.dict("os.environ", {"OPERATOR_API_KEY": "test-key-op"}):
