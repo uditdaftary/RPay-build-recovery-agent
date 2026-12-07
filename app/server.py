@@ -1366,12 +1366,15 @@ def export_audit_log(request: Request, format: str = "json") -> Response:
     limit = None if is_operator else config.VISITOR_EXPORT_MAX_EVENTS
     exported = export_audit_events(format_type=format_type, redact=not is_operator, limit=limit)
     media_type = "application/json" if format_type == "json" else "text/csv"
+    # Excel on Windows opens a BOM-less CSV in the ANSI code page, so the rupee sign in the
+    # rows would arrive as garbage. The BOM tells it the file is UTF-8.
+    body: str | bytes = exported.encode("utf-8-sig") if format_type == "csv" else exported
     headers = {
         "Content-Disposition": f'attachment; filename="audit_events.{format_type}"',
         "X-Operator-View": "true" if is_operator else "false",
         "X-Export-Event-Limit": "none" if limit is None else str(limit),
     }
-    return Response(content=exported, media_type=media_type, headers=headers)
+    return Response(content=body, media_type=media_type, headers=headers)
 
 
 # ---------------------------------------------------------------------------

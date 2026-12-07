@@ -203,7 +203,7 @@ class TestOperatorSurface(unittest.TestCase):
         self.assertIn("text/csv", res_csv.headers["content-type"])
 
         # Parse CSV
-        reader = csv.reader(io.StringIO(res_csv.text))
+        reader = csv.reader(io.StringIO(res_csv.content.decode("utf-8-sig")))
         header = next(reader)
         # Standard keys appear first
         expected_standard = ["event", "ts", "debtor_id", "invoice_id", "strategy", "reason", "error"]
@@ -212,7 +212,7 @@ class TestOperatorSurface(unittest.TestCase):
         self.assertIn("operator_reason", header)
 
         # Verify rejection row has both reason and operator_reason filled
-        dict_reader = csv.DictReader(io.StringIO(res_csv.text))
+        dict_reader = csv.DictReader(io.StringIO(res_csv.content.decode("utf-8-sig")))
         rejection_rows = [
             r for r in dict_reader
             if r.get("event") == "operator.review_rejected" and r.get("debtor_id") == "DEB-CSV-01"

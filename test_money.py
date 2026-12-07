@@ -12,7 +12,7 @@ import re
 
 from fastapi.testclient import TestClient
 
-from app import llm, replay
+from app import audit, llm, replay
 from app.ledger import ASCII_RUPEE_SIGN, LEDGER_PATH, format_inr
 from app.server import DEMO_DONE_COOKIE, app
 from app.strategist import decide_for_debtor
@@ -109,3 +109,12 @@ def test_replayed_run_rebuilds_its_action_strings_and_keeps_everything_else() ->
     assert [d.reasoning for d in run.agent_decisions] == [
         d["reasoning"] for d in stored["agent_decisions"]
     ]
+
+
+def test_csv_export_starts_with_a_utf8_bom_so_excel_reads_the_rupee_sign() -> None:
+    audit.record("test.rupee_csv", ask_amount_display=format_inr(1_00_000_00))
+    body = TestClient(app).get("/api/operator/export?format=csv").content
+
+    assert body.startswith(b"\xef\xbb\xbf"), "CSV has no BOM"
+    assert not body[3:].startswith(b"\xef\xbb\xbf"), "BOM written twice"
+    assert "₹1,00,000.00" in body.decode("utf-8-sig")
