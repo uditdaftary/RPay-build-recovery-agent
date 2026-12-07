@@ -164,11 +164,6 @@
   color: var(--on-signal);
 }
 
-.plate-route {
-  border-color: var(--route);
-  color: var(--route);
-}
-
 .plate-route-solid {
   background: var(--route);
   border-color: var(--route);
@@ -186,7 +181,8 @@
   color: var(--text-muted);
 }
 
-/* The top of the aging ramp: brighter text only, still no hue. */
+/* Brighter text only, still no hue. Used twice: the top of the aging ramp, and the live run's
+   provenance plate, which states where a result came from and is not the decision taken. */
 .plate-emphatic {
   color: var(--text-strong);
 }

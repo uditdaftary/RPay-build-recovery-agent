@@ -127,9 +127,12 @@ class TestDesignRules(unittest.TestCase):
         """The design direction: amber is the lit route, so it marks the decision the agent took, where the
         visitor is, and the one primary action. Provenance, a deferral to a human, a chart
         series and a row marker are none of those, so none of them may be amber."""
-        # A live run's provenance is a neutral plate, on both pages that show it.
-        for page in ("results.html", "_demo_result.html"):
-            self.assertNotIn("plate-route", read(APP / "templates" / page), page)
+        # A live run's provenance is a neutral plate wherever it is shown, so no template or page
+        # script uses the amber outline plate and its rule is gone. `plate-route-solid` (the
+        # thrown lever) is the decision taken and stays.
+        outline_plate = re.compile(r"plate-route(?![-\w])")
+        for path in TEMPLATES + SCRIPTS + STYLES:
+            self.assertIsNone(outline_plate.search(read(path)), f"{path.name} uses the amber outline plate")
 
         def rule(path: str, selector: str) -> str:
             css = re.sub(r"/\*.*?\*/", "", read(APP / "static" / "css" / path), flags=re.S)
