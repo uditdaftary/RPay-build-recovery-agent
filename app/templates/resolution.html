@@ -458,19 +458,22 @@
     });
     if (!res.ok) throw new Error("refresh failed with status " + res.status);
     const fresh = new DOMParser().parseFromString(await res.text(), "text/html");
+    // A part the fresh page lacks is a template that no longer matches this script. Skipping it
+    // would leave stale doors under a success message, so it fails the redraw instead.
+    const lacks = (what) => { throw new Error("the fresh page has no " + what); };
     document.querySelectorAll("[data-sync]").forEach((region) => {
       const next = fresh.querySelector('[data-sync="' + region.dataset.sync + '"]');
-      if (!next) return;
+      if (!next) lacks('[data-sync="' + region.dataset.sync + '"] region');
       region.innerHTML = next.innerHTML;
       region.className = next.className;
     });
     document.querySelectorAll("[data-door]").forEach((door) => {
       const next = fresh.getElementById(door.id);
-      if (!next) return;
+      if (!next) lacks("#" + door.id + " door");
       door.className = next.className;
       door.querySelectorAll("button, input, textarea").forEach((control) => {
         const twin = fresh.getElementById(control.id);
-        if (!twin) return;
+        if (!twin) lacks("#" + control.id + " control");
         if (control.id === "pay" && !payMayOpen() && !twin.disabled) return;
         control.disabled = twin.disabled;
         ["min", "max"].forEach((name) => {
@@ -482,18 +485,19 @@
     });
   }
 
-  // A write went through: say so, then redraw. If the redraw fails the write still stands, so
-  // the message stays and says the page needs a reload.
+  // A write went through: say so, then redraw. If the redraw fails the write still stands, and
+  // the page must not sit on a success message above stale doors, so it logs why and reloads,
+  // which shows the state the server holds. Returns true either way: the buttons are not this
+  // function's to re-enable, because the page is either redrawn or leaving.
   async function succeeded(statusId, message) {
     show(statusId, message, true);
     try {
       await syncFromServer();
-      return true;
     } catch (err) {
-      console.error("could not redraw the page after the change:", err);
-      show(statusId, message + " Reload the page to see its current state.", true);
-      return false;
+      console.error("could not redraw the page after the change; reloading:", err);
+      location.reload();
     }
+    return true;
   }
 
   document.getElementById("pay").addEventListener("click", async () => {

@@ -386,3 +386,16 @@ def test_a_redraw_may_only_disable_pay_while_an_order_is_in_flight_or_a_payment_
     assert script.count("payGuard.inFlight = false;") == 3
     assert "payGuard.confirmed = false" not in script
     assert "if (payGuard.confirmed) return;" in script.split("ondismiss: () => {")[1].split("},")[0]
+
+
+def test_a_part_the_redraw_cannot_find_logs_and_reloads_instead_of_being_skipped(client):
+    script = client.get(f"/r/{demo_tokens()[0]}").text
+    # Each of the three lookups throws when its twin is missing; none returns quietly.
+    assert """lacks('[data-sync="' + region.dataset.sync""" in script
+    assert 'lacks("#" + door.id + " door")' in script
+    assert 'lacks("#" + control.id + " control")' in script
+    assert "if (!next) return;" not in script and "if (!twin) return;" not in script
+    succeeded = script.split("async function succeeded(statusId, message) {")[1].split("return true;")[0]
+    assert "console.error(" in succeeded and "location.reload();" in succeeded
+    assert succeeded.index("console.error(") < succeeded.index("location.reload();")
+    assert "Reload the page to see its current state" not in script
