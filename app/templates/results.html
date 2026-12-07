@@ -229,7 +229,7 @@
             {% else %}
               <span class="plate plate-quiet">{{ item.verdict | default('Evaluated') }}</span>
             {% endif %}
-            {% if verdict_parts | length > 1 %}<div class="cell-sub">{{ verdict_parts[1].rstrip(')') }}</div>{% endif %}
+            {% if verdict_parts | length > 1 %}<div class="cell-sub">{{ verdict_parts[1].rstrip(')') | sentence_case }}</div>{% endif %}
           </td>
           <td class="cell-end">
             <button class="btn btn-secondary btn-sm btn-details-toggle toggle-btn-{{ item.debtor_id }}" data-debtor-id="{{ item.debtor_id }}" aria-expanded="false" aria-controls="details-row-{{ item.debtor_id }}" aria-label="Toggle details for {{ item.debtor_name }}">
