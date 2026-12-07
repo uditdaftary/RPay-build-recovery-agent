@@ -68,6 +68,17 @@ class TestDesignRules(unittest.TestCase):
                     f"{path.name} has a box-shadow that is not an edge rule or the toast lift: {value}",
                 )
 
+    def test_copy_says_and_not_an_ampersand(self):
+        """The product writes "and" ("Approve and send"). An ampersand in a template or a page
+        script is copy, except in a URL's query string, where `&key=` joins parameters, and in
+        `&&`. Named entities such as `&middot;` are not ampersands."""
+        copy_ampersand = re.compile(r"&amp;(?!\w+=)|(?<!&)&(?!&|amp;|[A-Za-z]+;|#\d+;|\w+=)")
+        for path in TEMPLATES + SCRIPTS:
+            text = re.sub(r"\{#.*?#\}", "", read(path), flags=re.S)
+            for found in copy_ampersand.finditer(text):
+                line = text.count(chr(10), 0, found.start()) + 1
+                self.fail(f"{path.name}:{line} writes an ampersand: {text.splitlines()[line - 1].strip()}")
+
     def test_no_em_or_en_dashes_in_rendered_copy(self):
         for path in TEMPLATES + SCRIPTS:
             text = read(path)

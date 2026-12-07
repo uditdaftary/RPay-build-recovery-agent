@@ -111,7 +111,7 @@
           <th scope="col">Debtor account</th>
           <th scope="col">Strategy</th>
           <th scope="col" class="num">Ask amount</th>
-          <th scope="col">Channel &amp; lang</th>
+          <th scope="col">Channel and language</th>
           <th scope="col">Statutory grounding</th>
           <th scope="col" class="num">Actions</th>
         </tr>
@@ -137,7 +137,7 @@
           </td>
           <td>
             <div class="row-actions">
-              <button class="btn btn-primary btn-sm btn-approve" data-debtor-id="{{ item.debtor_id }}" aria-label="Approve and send action for {{ item.debtor_id }}"{% if not is_operator %} disabled aria-describedby="readonly-note"{% endif %}>Approve &amp; send</button>
+              <button class="btn btn-primary btn-sm btn-approve" data-debtor-id="{{ item.debtor_id }}" aria-label="Approve and send action for {{ item.debtor_id }}"{% if not is_operator %} disabled aria-describedby="readonly-note"{% endif %}>Approve and send</button>
               <button class="btn btn-secondary btn-sm btn-reject" data-debtor-id="{{ item.debtor_id }}" aria-label="Reject action for {{ item.debtor_id }}"{% if not is_operator %} disabled aria-describedby="readonly-note"{% endif %}>Reject</button>
             </div>
           </td>
@@ -145,7 +145,7 @@
         <tr id="details-{{ item.debtor_id }}-{{ loop.index }}" class="details-row details-{{ item.debtor_id }}">
           <td colspan="6">
             <details open>
-              <summary>Drafted message preview &amp; strategist reasoning</summary>
+              <summary>Drafted message and the strategist's reasoning</summary>
               <div class="details-box">
                 <div>
                   <span class="details-box__label">Strategist reasoning:</span>
