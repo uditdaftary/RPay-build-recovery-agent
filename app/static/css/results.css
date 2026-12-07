@@ -176,8 +176,9 @@
   border-radius: var(--radius-sm);
 }
 
-/* The agent is the brightest line on the panel and the calendar the control edge grey: 3:1
-   apart, no hue. Amber is the decision taken, and a chart series is not one. */
+/* The agent is the brightest line on the panel and the calendar the control edge grey: 3.04:1
+   apart, with almost no margin over the 3:1 a graphic needs, and no hue. Do not move --edge
+   (test_design_rules checks it). Amber is the decision taken, and a chart series is not one. */
 .legend__swatch--agent {
   background: var(--text-strong);
 }

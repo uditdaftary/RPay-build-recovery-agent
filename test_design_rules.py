@@ -284,6 +284,36 @@ class TestDesignRules(unittest.TestCase):
                 fill("results.css", ".bar--baseline" + engine), fill("results.css", ".legend__swatch--baseline")
             )
 
+    def test_the_agent_and_calendar_series_stay_three_to_one_apart_and_on_the_track(self):
+        """The two series differ by lightness alone (no hue), so each has to be 3:1 against the
+        other and against the bar track, the WCAG floor for a graphic. Today the agent (text-strong)
+        is 3.04:1 from the calendar (edge), which leaves no margin either way: moving --edge toward
+        the text colour closes the gap between the series, and toward the track closes it to the
+        track. Either fails here, not on screen."""
+        tokens = read(APP / "static" / "css" / "tokens.css")
+        results = re.sub(r"/\*.*?\*/", "", read(APP / "static" / "css" / "results.css"), flags=re.S)
+
+        def luminance(name: str) -> float:
+            value = re.search(r"--" + name + r":\s*#([0-9a-fA-F]{6})", tokens).group(1)
+            red, green, blue = (int(value[i : i + 2], 16) / 255 for i in (0, 2, 4))
+            linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (red, green, blue)]
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+        def fill(selector: str) -> str:
+            found = re.search(re.escape(selector) + r"\s*\{\s*background:\s*var\(--([a-z0-9-]+)\)", results)
+            self.assertIsNotNone(found, f"{selector} has no token fill")
+            return found.group(1)
+
+        def ratio(first: float, second: float) -> float:
+            return (max(first, second) + 0.05) / (min(first, second) + 0.05)
+
+        agent = luminance(fill(".legend__swatch--agent"))
+        calendar = luminance(fill(".legend__swatch--baseline"))
+        track = luminance("ground-deep")
+        self.assertGreaterEqual(ratio(agent, calendar), 3.0, "the series are under 3:1 apart")
+        self.assertGreaterEqual(ratio(calendar, track), 3.0, "the calendar series is under 3:1 on the track")
+        self.assertGreaterEqual(ratio(agent, track), 3.0, "the agent series is under 3:1 on the track")
+
     def test_no_green_in_the_palette(self):
         """Green is not one of the seven hues. The panel itself is a green-tinted neutral
         (low saturation); a success state must not reintroduce a saturated green."""
