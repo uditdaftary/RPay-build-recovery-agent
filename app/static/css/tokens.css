@@ -5,7 +5,7 @@
  * off-white line, and levers. The policy envelope is the frame that mechanically locks any
  * lever that conflicts with the route, so colour carries one job each:
  *
- *   amber   the lit route, the decision taken. Also primary actions and the attention ramp.
+ *   amber   the lit route, the decision taken. Also primary actions.
  *   signal  ESCALATE and locked state only (engaged kill switch, a lever the frame holds).
  *   lever   black, the point lever: every strategy plate is a dark fill in a thin brass
  *           frame, and Escalate alone is signal red.
@@ -25,7 +25,7 @@
  *     on raised, 9.3 : 1 on its own tint over ground. It never reads as neutral (neutral is
  *     a hairline or muted text) and never as a fault (the pale red below), and a success
  *     also carries a glyph or a word, so it does not rely on brightness alone. Amber stays
- *     with the attention ramp and signal red with ESCALATE, so neither is borrowed.
+ *     with the lit route and primary actions, and signal red with ESCALATE, so neither is borrowed.
  */
 
 :root {

@@ -187,6 +187,11 @@
   color: var(--text-muted);
 }
 
+/* The top of the aging ramp: brighter text only, still no hue. */
+.plate-emphatic {
+  color: var(--text-strong);
+}
+
 .plate-xl {
   padding: var(--space-1) var(--space-4);
   font-size: var(--step-5);
@@ -632,7 +637,7 @@ details[open] > summary::before {
 }
 
 .toast.info {
-  border-color: var(--route);
+  border-color: var(--brass);
 }
 
 @media (max-width: 480px) {

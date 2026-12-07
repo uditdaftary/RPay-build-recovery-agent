@@ -76,12 +76,28 @@ def load(seed: int, as_of: str | None = None) -> ExperimentResult | None:
         agent_decisions=agent_decisions,
         baseline_decisions=baseline_decisions,
         comparative_metrics=payload["comparative_metrics"],
-        # Only the two action strings are rebuilt (money formatting); the decisions, their
-        # model-written reasoning, and every verdict and rationale are served as captured.
-        adjudication_matrix=refresh_action_labels(
-            payload["adjudication_matrix"], agent_decisions, baseline_decisions
-        ),
+        # The action strings are rebuilt through the shared formatter (money), and the verdict is
+        # read through to today's casing. The decisions, their model-written reasoning, every
+        # rationale and the rest of each verdict are served as captured.
+        adjudication_matrix=[
+            _current_wording(row)
+            for row in refresh_action_labels(
+                payload["adjudication_matrix"], agent_decisions, baseline_decisions
+            )
+        ],
     )
+
+
+def _current_wording(row: dict[str, Any]) -> dict[str, Any]:
+    """A captured matrix row with its verdict in today's sentence case.
+
+    The capture is evidence and is never rewritten, and it predates "Agent wins". The
+    figures are untouched; only the capitalisation of the authored verdict is read through.
+    """
+    verdict = row.get("verdict")
+    if isinstance(verdict, str) and verdict.startswith("Agent Win"):
+        return {**row, "verdict": "Agent wins" + verdict.removeprefix("Agent Win")}
+    return row
 
 
 def _labelled(row: dict[str, Any], run_was_live: bool) -> StrategistDecision:

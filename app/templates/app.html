@@ -77,10 +77,7 @@
           <td><span class="plate plate-brass">{{ inv.invoice_id }}</span></td>
           <td>{{ inv.debtor }}</td>
           <td class="num"><strong>₹{{ inv.amount_display }}</strong></td>
-          <td>
-            {% set days = inv.days_overdue | int %}
-            {{ aging_plate('low' if days <= 15 else ('mid' if days <= 45 else 'high'), days ~ ' days overdue') }}
-          </td>
+          <td>{{ aging_plate(inv.days_overdue | int) }}</td>
           <td>{{ state_plate(inv.status) }}</td>
           <td class="num">
             <a href="/r/{{ inv.token }}" class="btn btn-secondary btn-sm" aria-label="Open the debtor page for invoice {{ inv.invoice_id }}" target="_blank" rel="noopener noreferrer">Open<span class="sr-only"> (opens in a new tab)</span></a>

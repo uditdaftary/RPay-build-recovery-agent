@@ -51,3 +51,13 @@ def test_a_capture_for_another_date_is_refused():
 
 def test_a_seed_with_no_capture_falls_through():
     assert replay.load(999999) is None
+
+
+def test_a_capture_made_before_sentence_case_verdicts_reads_in_sentence_case():
+    run = replay.load(CAPTURED_SEED, CAPTURED_AS_OF)
+    verdicts = [row["verdict"] for row in run.adjudication_matrix]
+    assert verdicts and not any(v.startswith("Agent Win") for v in verdicts)
+    assert any(v.startswith("Agent wins (") for v in verdicts)
+    # Only the capitalisation is read through; the reason after it is the capture's own.
+    assert replay._current_wording({"verdict": "Agent Win (because)"})["verdict"] == "Agent wins (because)"
+    assert replay._current_wording({"verdict": "Agent defers to human review"})["verdict"] == "Agent defers to human review"

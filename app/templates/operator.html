@@ -2,9 +2,26 @@
 {% from "_macros.html" import strategy_plate, label %}
 {% from "_decision.html" import decision_node %}
 
-{% block title %}Operator console | Human-in-the-loop &amp; kill switch{% endblock %}
+{% block title %}Operator console | PayUpPal{% endblock %}
 
 {% block nav_operator %}active{% endblock %}
+
+{# One source for the kill switch wording; the script below reads the same table. What the
+   switch does, from app/pipeline.py and app/operator.py: engaged, the pipeline drafts and
+   queues nothing, and approving a queued message is refused. #}
+{% set KILL_COPY = {
+  'engaged': {
+    'label': 'Engaged',
+    'text': 'Kill switch is engaged. Drafting is halted, and approving a queued message is blocked.',
+    'button': 'Turn kill switch off'
+  },
+  'off': {
+    'label': 'Off',
+    'text': 'Kill switch is off. The agent may draft and queue messages.',
+    'button': 'Engage kill switch'
+  }
+} %}
+{% set kill_now = KILL_COPY['engaged' if kill_switch_active else 'off'] %}
 
 {% block head %}
 {# Only a verified key. `default('')` does not catch None, so a visitor's page said content="None". #}
@@ -57,7 +74,7 @@
     flex: 1 1 320px;
   }
 
-  /* Master kill switch. Running is the lit route; engaged is the locked state. */
+  /* Kill switch. Off is neutral: nothing is locked and no route is lit. Engaged is the locked state. */
   .kill-switch-card {
     margin-bottom: var(--space-6);
     transition: border-color var(--duration) var(--ease-out), box-shadow var(--duration) var(--ease-out);
@@ -114,8 +131,8 @@
     border-radius: var(--radius-sm);
   }
 
-  .lamp-route {
-    background: var(--route);
+  .lamp-idle {
+    background: var(--text-muted);
   }
 
   .lamp-signal {
@@ -264,11 +281,8 @@
   <div>
     <div class="op-title-row">
       <h1>Operator console</h1>
-      <span class="plate plate-quiet">Production tier</span>
     </div>
-    <p class="op-sub">
-      High-stakes decision review queue &amp; master kill switch safety actuator
-    </p>
+    <p class="op-sub">Review queue, kill switch and decision log.</p>
   </div>
   <div class="op-header__actions">
     <a href="/api/operator/export?format=json{% if operator_key %}&key={{ operator_key }}{% endif %}" class="btn btn-secondary" download="audit_events.json" aria-label="Export audit events in JSON format">
@@ -294,32 +308,22 @@
   <div class="kill-switch-layout">
     <div class="kill-switch-info">
       <div class="kill-switch-badge-row">
-        <span class="plate plate-quiet">Safety actuator: tier 1 gate</span>
         <span id="kill-indicator-badge" class="kill-indicator">
-          <span class="lamp {% if kill_switch_active %}lamp-signal{% else %}lamp-route{% endif %}" aria-hidden="true"></span>
-          <span class="kill-indicator-label">{% if kill_switch_active %}Engaged (halted){% else %}Active (normal operation){% endif %}</span>
+          <span class="lamp {% if kill_switch_active %}lamp-signal{% else %}lamp-idle{% endif %}" aria-hidden="true"></span>
+          <span class="kill-indicator-label">{{ kill_now.label }}</span>
         </span>
       </div>
-      <h2 id="kill-switch-heading" class="kill-switch-title">Master agent kill switch</h2>
-      <p id="kill-switch-desc" class="kill-switch-desc">
-        {% if kill_switch_active %}
-        <span class="kill-indicator"><span class="lamp lamp-signal" aria-hidden="true"></span>Engaged (halted).</span>
-        All automated and queued outbound agent communications are strictly halted across all instances.
-        {% else %}
-        <span class="kill-indicator"><span class="lamp lamp-route" aria-hidden="true"></span>Active (normal operation).</span>
-        Continuous recovery pipeline is operating normally.{% if is_operator %} Click to immediately halt all agent dispatches.{% else %} Changing it needs an operator key.{% endif %}
-        {% endif %}
-      </p>
+      <h2 id="kill-switch-heading" class="kill-switch-title">Kill switch</h2>
+      <p id="kill-switch-desc" class="kill-switch-desc">{{ kill_now.text }}{% if not is_operator %} Changing it needs an operator key.{% endif %}</p>
     </div>
     <div>
       <button id="toggle-kill-switch" class="btn btn-actuator btn-secondary {% if kill_switch_active %}is-halted{% else %}is-running{% endif %}" aria-describedby="kill-switch-desc{% if not is_operator %} readonly-note{% endif %}"{% if not is_operator %} disabled{% endif %}>
         {% if kill_switch_active %}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-        <span class="btn-text">Deactivate kill switch (resume agents)</span>
         {% else %}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"></rect></svg>
-        <span class="btn-text">Activate master kill switch (halt agents)</span>
         {% endif %}
+        <span class="btn-text">{{ kill_now.button }}</span>
       </button>
     </div>
   </div>
@@ -330,7 +334,6 @@
   {% set queue_total = queue_total | default(queue | length, true) %}
   <div class="queue-head">
     <h2 id="queue-heading">Review-first mode: pending human approvals ({{ queue_total }})</h2>
-    <span class="plate plate-route">High-stakes gate</span>
   </div>
 
   {% if queue_total > queue | length %}
@@ -420,7 +423,7 @@
   </div>
   {% else %}
   <div class="state">
-    <p>No high-stakes actions currently pending operator review. All queues clear.</p>
+    <p>Nothing is waiting for review.</p>
   </div>
   {% endif %}
 </section>
@@ -429,8 +432,8 @@
 <section class="panel log-panel" aria-labelledby="log-heading">
   <div class="log-head">
     <div>
-      <h2 id="log-heading">Agent decision audit trail</h2>
-      <p class="section-note">Immutable event ledger for verifiable recovery policy governance</p>
+      <h2 id="log-heading">Decision log</h2>
+      <p class="section-note">Every decision, appended in order and never rewritten.</p>
     </div>
     <span class="chip"><strong>{{ decisions | length }}</strong> most recent {{ label('event', 'decision.made') }}</span>
   </div>
@@ -443,7 +446,7 @@
   </div>
   {% else %}
   <p class="log-empty">
-    No decisions recorded in the audit log yet. Execute the evaluation benchmark or the recovery pipeline to populate.
+    No decisions logged yet.
     {% if audit_log_ephemeral %}
     <em>(Current deployment has no DATABASE_URL; log is ephemeral).</em>
     {% endif %}
@@ -483,6 +486,7 @@
 {% block scripts %}
 {% include "_anime.html" %}
 <script>
+  const KILL_COPY = {{ KILL_COPY | tojson }};
   let killSwitchState = {{ 'true' if kill_switch_active else 'false' }};
   const operatorKey = {{ (operator_key | default('')) | tojson }};
   // Without a verified key the controls are rendered disabled; this guard keeps a re-enabled
@@ -506,7 +510,7 @@
     const iconSvg = type === "success"
       ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--settled)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>'
       : (type === "info"
-        ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--route)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>'
+        ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--brass-text)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>'
         : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--fault)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>');
 
     const contentWrap = document.createElement("div");
@@ -542,6 +546,7 @@
     const btn = document.getElementById("toggle-kill-switch");
     const desc = document.getElementById("kill-switch-desc");
     const badge = document.getElementById("kill-indicator-badge");
+    const copy = KILL_COPY[isActive ? "engaged" : "off"];
 
     if (section) {
       if (isActive) {
@@ -555,8 +560,8 @@
 
     if (badge) {
       badge.innerHTML = `
-        <span class="lamp ${isActive ? 'lamp-signal' : 'lamp-route'}" aria-hidden="true"></span>
-        <span class="kill-indicator-label">${isActive ? 'Engaged (halted)' : 'Active (normal operation)'}</span>
+        <span class="lamp ${isActive ? 'lamp-signal' : 'lamp-idle'}" aria-hidden="true"></span>
+        <span class="kill-indicator-label">${copy.label}</span>
       `;
     }
 
@@ -566,32 +571,20 @@
         btn.className = "btn btn-actuator btn-secondary is-halted";
         btn.innerHTML = `
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-          <span class="btn-text">Deactivate kill switch (resume agents)</span>
+          <span class="btn-text">${copy.button}</span>
         `;
       } else {
         btn.className = "btn btn-actuator btn-secondary is-running";
         btn.innerHTML = `
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"></rect></svg>
-          <span class="btn-text">Activate master kill switch (halt agents)</span>
+          <span class="btn-text">${copy.button}</span>
         `;
       }
 
       PayUpMotion.run(btn, { scale: [0.97, 1], duration: 200 });
     }
 
-    if (desc) {
-      if (isActive) {
-        desc.innerHTML = `
-          <span class="kill-indicator"><span class="lamp lamp-signal" aria-hidden="true"></span>Engaged (halted).</span>
-          All automated and queued outbound agent communications are strictly halted across all instances.
-        `;
-      } else {
-        desc.innerHTML = `
-          <span class="kill-indicator"><span class="lamp lamp-route" aria-hidden="true"></span>Active (normal operation).</span>
-          Continuous recovery pipeline is operating normally. Click to immediately halt all agent dispatches.
-        `;
-      }
-    }
+    if (desc) desc.textContent = copy.text;
   }
 
   // Master Kill Switch Event Handler
@@ -602,7 +595,7 @@
       const newState = !killSwitchState;
       killSwitchBtn.disabled = true;
       const btnText = killSwitchBtn.querySelector(".btn-text");
-      if (btnText) btnText.textContent = "Updating status...";
+      if (btnText) btnText.textContent = "Updating";
 
       try {
         const res = await fetch("/api/operator/kill-switch", {
@@ -613,7 +606,7 @@
         if (res.ok) {
           killSwitchState = newState;
           updateKillSwitchUI(newState);
-          showToast(newState ? "Master kill switch engaged: outbound dispatches halted." : "Master kill switch deactivated: continuous recovery resumed.", "info");
+          showToast(KILL_COPY[newState ? "engaged" : "off"].text, "info");
         } else {
           const errData = await res.json().catch(() => ({}));
           showToast("Failed to toggle kill switch: " + (errData.detail || errData.error || res.statusText), "error");
@@ -638,7 +631,7 @@
       if (tableWrap) {
         tableWrap.innerHTML = `
           <div class="state">
-            <p>No high-stakes actions currently pending operator review. All queues clear.</p>
+            <p>Nothing is waiting for review.</p>
           </div>
         `;
       }
@@ -695,7 +688,7 @@
         if (row) {
           removeRowWithFocusManagement(row);
         }
-        showToast("Action approved & dispatched for " + debtorId, "success");
+        showToast("Action approved and dispatched for " + debtorId, "success");
       } else {
         showToast("Approval failed: " + (data.error || "unknown error"), "error");
         if (btn) btn.disabled = false;
@@ -810,7 +803,7 @@
       if (btnConfirmReject) {
         btnConfirmReject.disabled = true;
         const btnText = btnConfirmReject.querySelector("span");
-        if (btnText) btnText.textContent = "Rejecting...";
+        if (btnText) btnText.textContent = "Rejecting";
       }
 
       try {
@@ -855,7 +848,7 @@
         const label = btn.querySelector("span");
         if (label) {
           const original = label.textContent;
-          label.textContent = "Copied!";
+          label.textContent = "Copied";
           setTimeout(() => label.textContent = original, 1800);
         }
         showToast("Drafted message body copied to clipboard", "success");

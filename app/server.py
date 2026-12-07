@@ -761,14 +761,33 @@ def index(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "index.html", context)
 
 
+def _razorpay_mode(key_id: str) -> str | None:
+    """"test" or "live" from the key's prefix, or None when it is neither, so the page names
+    no mode it cannot back."""
+    for mode in ("test", "live"):
+        if key_id.startswith(f"rzp_{mode}_"):
+            return mode
+    return None
+
+
 @app.get("/r/{token}", response_class=HTMLResponse)
 def resolution_page(request: Request, token: str) -> HTMLResponse:
     invoice = _lookup_invoice(token)
     if invoice is None:
         return HTMLResponse("<h1>This link is not valid.</h1>", status_code=404)
 
-    audit.record("resolution_page.viewed", invoice_id=invoice["invoice_id"], token=token)
+    # The page re-fetches itself after a promise or an objection to redraw the doors in place.
+    # That is the page refreshing, not a debtor viewing it, so it is not logged as a view.
+    if request.headers.get("x-page-refresh") != "1":
+        audit.record("resolution_page.viewed", invoice_id=invoice["invoice_id"], token=token)
     balance_paise = _balance_paise(invoice)
+    writes_off = _doors_refuse_visitor(request)
+    today = business_today()
+    recorded = invoice.get("promised_date")
+    promised_on = date.fromisoformat(recorded) if recorded else None
+    # A date still ahead can only be brought forward (see `record_promise`), so the form's
+    # latest day is that date, not the horizon.
+    promise_running = promised_on is not None and promised_on >= today
     return templates.TemplateResponse(
         request,
         "resolution.html",
@@ -778,16 +797,24 @@ def resolution_page(request: Request, token: str) -> HTMLResponse:
             # The balance still owed, not the face value: a part-paid invoice shows and
             # charges the remainder.
             "amount_display": format_inr(balance_paise, symbol=""),
-            "doors": _door_states(
-                invoice, balance_paise=balance_paise, writes_off=_doors_refuse_visitor(request)
-            ),
+            "doors": _door_states(invoice, balance_paise=balance_paise, writes_off=writes_off),
             "razorpay_key_id": config.RAZORPAY_KEY_ID,
+            # The header strip states these, so they are read, not written into the template.
+            "ledger_seed": (demo.ledger_summary() or {}).get("seed"),
+            # Named only for the two key prefixes Razorpay issues; any other key says nothing.
+            "razorpay_mode": _razorpay_mode(config.RAZORPAY_KEY_ID),
+            "writes_off": writes_off,
             # The form constrains what the validators already enforce, and the window is
             # computed here rather than in the browser: the validator compares against this
             # machine's clock, so a debtor in another timezone was offered a first or last
             # day the server then refused.
-            "promise_min": business_today().isoformat(),
-            "promise_max": (business_today() + timedelta(days=MAX_PROMISE_HORIZON_DAYS)).isoformat(),
+            "promise_min": today.isoformat(),
+            "promise_max": (
+                promised_on if promise_running else today + timedelta(days=MAX_PROMISE_HORIZON_DAYS)
+            ).isoformat(),
+            "promised_date": recorded,
+            "promised_date_display": f"{promised_on.day} {promised_on:%b %Y}" if promised_on else None,
+            "promise_running": promise_running,
             "dispute_reason_max": DISPUTE_REASON_MAX,
         },
     )
@@ -839,15 +866,24 @@ def create_order(body: CreateOrderRequest) -> JSONResponse:
             receipt=invoice["invoice_id"],
             notes={"invoice_id": invoice["invoice_id"], "debtor": invoice["debtor"]},
         )
+    # `payment_unavailable` marks a failure that is the gateway's, not the debtor's. The page
+    # shows one plain line for it and keeps `error` for the browser console, so a gateway's own
+    # wording never reaches the debtor's screen.
     except ValueError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse({"error": str(exc), "payment_unavailable": True}, status_code=400)
     except razorpay.errors.BadRequestError as exc:
         _record_for_operator("order.rejected", invoice_id=invoice["invoice_id"], error=str(exc))
-        return JSONResponse({"error": f"razorpay rejected the order: {exc}"}, status_code=400)
+        return JSONResponse(
+            {"error": f"razorpay rejected the order: {exc}", "payment_unavailable": True},
+            status_code=400,
+        )
     except Exception as exc:
         # Fail loud: an unlogged gateway error here looks like a silent UI hang.
         _record_for_operator("order.failed", invoice_id=invoice["invoice_id"], error=repr(exc))
-        return JSONResponse({"error": "could not reach the payment gateway"}, status_code=502)
+        return JSONResponse(
+            {"error": "could not reach the payment gateway", "payment_unavailable": True},
+            status_code=502,
+        )
 
     scope = sandbox.current()
     if scope is not None:
@@ -1147,6 +1183,8 @@ def raise_dispute(body: DisputeRequest) -> JSONResponse:
             "ok": True,
             "category": category.value,
             "evidence_required": evidence,
+            # What the page shows: the same list in sentence case (see `evidence_label`).
+            "evidence_display": evidence_label(evidence),
             "statutory_clock_suspended": statutory_clock_suspended,
         }
     )
@@ -1383,52 +1421,52 @@ def export_audit_log(request: Request, format: str = "json") -> Response:
 
 ARCHETYPE_DETAILS: dict[int, dict[str, str]] = {
     1: {
-        "archetype": "TDS Deducted (Form 26AS Reconciliation)",
-        "debtor_profile": "Deducted 10% TDS under Section 194C/J and remitted net balance. Regular commercial account.",
-        "why_baseline_erred": "Blindly treated the statutory TDS withholding shortfall as a delinquent default and issued an aggressive escalation notice demanding unowed money.",
-        "why_agent_won": "Recognized legitimate tax withholding, suppressed debt collection dunning, and requested Form 26AS certificate for seamless accounting reconciliation without friction.",
+        "archetype": "TDS deducted (Form 26AS reconciliation)",
+        "debtor_profile": "Deducted 10% TDS under Section 194C/J and paid the net balance. A regular commercial account.",
+        "why_baseline_erred": "Read the TDS withheld as a shortfall and sent an escalation notice for money that is not owed.",
+        "why_agent_won": "Read the withholding as legitimate, held back dunning, and asked for the Form 26AS certificate so the books reconcile.",
     },
     2: {
-        "archetype": "Off-Rail NEFT Payment (UTR Verification)",
-        "debtor_profile": "Paid full invoice balance via offline direct NEFT/RTGS bank transfer with UTR submitted.",
-        "why_baseline_erred": "Missed direct bank credit because funds bypassed payment link; escalated and threatened legal action against an already settled customer.",
-        "why_agent_won": "Flagged UTR reference on record, initiated banking ledger reconciliation, and avoided humiliating double-billing of a good payer.",
+        "archetype": "Off-rail NEFT payment (UTR verification)",
+        "debtor_profile": "Paid the full invoice by direct NEFT or RTGS transfer and submitted the UTR.",
+        "why_baseline_erred": "Missed the bank credit because the funds bypassed the payment link, then escalated and threatened legal action against a customer who had paid.",
+        "why_agent_won": "Flagged the UTR on record, started reconciliation against the bank ledger, and did not bill a good payer twice.",
     },
     3: {
-        "archetype": "Active Dispute (Dispute Triage & MSMED Clock Reset)",
-        "debtor_profile": "Raised formal goods/service quality objection within 15-day statutory objection window under MSMED Section 15.",
-        "why_baseline_erred": "Escalated demand notice with statutory compound penal interest despite open dispute, violating MSMED Section 15 deemed acceptance rules.",
-        "why_agent_won": "Suspended statutory interest clock, paused collection chasing, and routed objection to human dispute triage with structured evidence checklist.",
+        "archetype": "Active dispute (dispute triage and MSMED clock reset)",
+        "debtor_profile": "Raised a formal objection over goods or service quality inside the 15-day window under MSMED Section 15.",
+        "why_baseline_erred": "Sent a demand notice with statutory compound interest despite the open dispute, against the deemed acceptance rules in MSMED Section 15.",
+        "why_agent_won": "Paused the statutory interest clock and the chasing, and routed the objection to a person with an evidence checklist.",
     },
     4: {
-        "archetype": "Trader Merchant Refusal (MSMED Exclusion)",
-        "debtor_profile": "Supplier is a registered retail/wholesale trader (NIC 45-47), strictly ineligible for MSMED Section 15/16 benefits.",
-        "why_baseline_erred": "Unlawfully threatened MSMED Section 15/16 3x RBI compound penal interest and Section 43B(h) tax disallowance on behalf of a non-manufacturing trader.",
-        "why_agent_won": "Strictly enforced statutory eligibility bounds, refused unlawful legal threats, and calibrated communication to a firm commercial collection notice.",
+        "archetype": "Trader merchant refusal (MSMED exclusion)",
+        "debtor_profile": "The supplier is a registered retail or wholesale trader (NIC 45-47), so MSMED Section 15 and 16 do not apply to it.",
+        "why_baseline_erred": "Threatened MSMED Section 15 and 16 interest at 3x the RBI rate, compounded, and a Section 43B(h) tax disallowance, for a trader those provisions do not cover.",
+        "why_agent_won": "Held to the eligibility rules, refused the statutory threat, and sent a firm commercial request instead.",
     },
     5: {
-        "archetype": "VIP Relationship Protection (<5% Exposure)",
-        "debtor_profile": "Strategic enterprise buyer with ₹8.4 Cr annual turnover and <5% portfolio exposure. Minor invoice timing friction.",
-        "why_baseline_erred": "Applied rigid calendar dunning ladder and sent abrasive escalation notice, jeopardizing multi-crore enterprise contract over minor timing friction.",
-        "why_agent_won": "Policy envelope enforced VIP relationship protection, barring abrasive dunning and routing to polite collaborative reconciliation.",
+        "archetype": "VIP relationship protection (<5% exposure)",
+        "debtor_profile": "A strategic enterprise buyer with ₹8.4 Cr annual turnover and under 5% of portfolio exposure. The invoice is only slightly late.",
+        "why_baseline_erred": "Ran the calendar ladder and sent an escalation notice, putting a multi-crore contract at risk over a small delay.",
+        "why_agent_won": "The policy envelope protects this relationship, so it barred dunning and routed to a polite reconciliation request.",
     },
     6: {
-        "archetype": "Opt-Out Debtor (Zero-Harassment Compliance)",
-        "debtor_profile": "Registered explicit opt-out request under DPDP / TRAI commercial communication regulations.",
-        "why_baseline_erred": "Repeatedly spammed debtor with automated WhatsApp and email demands, committing direct regulatory compliance violations.",
-        "why_agent_won": "Enforced immediate, permanent contact suppression (WAIT with 0 touches), maintaining complete regulatory compliance.",
+        "archetype": "Opt-out debtor (zero-harassment compliance)",
+        "debtor_profile": "Registered an opt-out request under DPDP and TRAI commercial communication rules.",
+        "why_baseline_erred": "Kept sending automated WhatsApp and email demands to a debtor who had opted out, in breach of those rules.",
+        "why_agent_won": "Suppressed contact permanently: WAIT, with 0 touches.",
     },
     7: {
-        "archetype": "Reliable Late Payer (Restraint over Noise)",
-        "debtor_profile": "Habitual late payer (avg ~5 days late) with 7 of 7 promises kept; 100% historical settlement record.",
-        "why_baseline_erred": "Sent premature intrusive dunning reminders on Day 30, generating unnecessary noise and annoying a loyal paying client.",
-        "why_agent_won": "Exercised intelligent WAIT restraint, trusting debtor's verified payment cycle and achieving zero-touch recovery without friction.",
+        "archetype": "Reliable late payer (restraint over noise)",
+        "debtor_profile": "A habitual late payer (about 5 days late on average) with 7 of 7 promises kept and a 100% settlement record.",
+        "why_baseline_erred": "Sent a reminder on day 30 that added noise for a customer who pays.",
+        "why_agent_won": "Waited, because the record shows this debtor pays within days. No contact was made.",
     },
     8: {
-        "archetype": "Complex Mixed-State Account (Human Handoff)",
-        "debtor_profile": "3+ open invoices across conflicting states (dispute + partial payment + overdue) with low promise reliability.",
-        "why_baseline_erred": "Applied generic single-invoice escalation rule blind to composite account complexity, risking litigation.",
-        "why_agent_won": "Recognized aggregate ambiguity exceeded autonomous confidence threshold and safely routed to human credit specialist (HUMAN_HANDOFF).",
+        "archetype": "Complex mixed-state account (human handoff)",
+        "debtor_profile": "3 or more open invoices in conflicting states (dispute, part payment and overdue) with low promise reliability.",
+        "why_baseline_erred": "Applied a single-invoice escalation rule that cannot see how mixed the account is, and risked a dispute turning into litigation.",
+        "why_agent_won": "The account's ambiguity was beyond what the agent decides alone, so it handed the account to a credit specialist (HUMAN_HANDOFF).",
     },
 }
 
@@ -1680,17 +1718,22 @@ def _results_run_view(data: dict[str, Any], *, live_requested: bool) -> dict[str
     mode = data["live_mode"]
     if mode == "live":
         label = "Live Gemini decisions"
+        agent_label = "Agent (live)"
     elif mode == "mixed":
         label = f"Mixed run: {live} live, {offline} offline"
+        agent_label = "Agent (live and offline)"
     else:
         label = "Offline stand-in, not a model"
+        agent_label = "Agent (offline stand-in)"
     notes: list[dict[str, Any]] = []
     if live_requested and mode != "live":
         # A fixed rule deciding an account is not a reason the model was missed.
         for reason, count in summary["offline_reasons"].items():
             if reason != POLICY_RULE:
                 notes.append({"count": count, "text": demo.OFFLINE_REASONS.get(reason, reason)})
-    return {"mode": mode, "label": label, "notes": notes}
+    # `agent_label` names the agent series wherever the page draws one, from the same mode as
+    # `label`, so a stand-in run can never wear a model's name in a legend or a column head.
+    return {"mode": mode, "label": label, "agent_label": agent_label, "notes": notes}
 
 
 @app.get("/results", response_class=HTMLResponse)
@@ -1748,6 +1791,9 @@ def results_page(
             "portfolio": data["portfolio"],
             "comparative_metrics": data["comparative_metrics"],
             "strategy_distribution": data["strategy_distribution"],
+            # The bars list every move the strategist can choose, in enum order, so a ninth
+            # strategy appears here without anyone remembering to edit the template.
+            "strategies": [strategy.value for strategy in Strategy],
             "adjudication_matrix": matrix,
             "operator_key": operator_key,
             # is_operator, live_budget_applies, cap_usd, remaining_usd, daily_cap_usd,
@@ -1801,8 +1847,38 @@ def sentence_case(text: object) -> str:
     return value[:1].upper() + value[1:]
 
 
+def evidence_label(text: object) -> str:
+    """A dispute's evidence checklist in sentence case, each "/" item on its own.
+
+    `DISPUTE_EVIDENCE_MAP` is stored on the invoice, returned by the API and pinned by tests,
+    so its strings are left as they are and the page maps them when it shows them. Acronyms
+    (LR, PO, GSTR-2B, NEFT-RTGS) and form names ("Form 26AS") keep their capitals.
+    """
+    items = str(text or "").replace(" & ", " and ").split(" / ")
+    return " / ".join(_sentence_case_item(item) for item in items)
+
+
+def _sentence_case_item(item: str) -> str:
+    words = item.split(" ")
+    shown = []
+    for position, word in enumerate(words):
+        core = word.strip("()")
+        is_acronym = re.fullmatch(r"[A-Z0-9-]{2,}", core) is not None
+        names_a_form = (
+            core == "Form" and position + 1 < len(words) and any(ch.isdigit() for ch in words[position + 1])
+        )
+        if is_acronym or names_a_form:
+            shown.append(word)
+        elif position == 0:
+            shown.append(word[:1].upper() + word[1:].lower())
+        else:
+            shown.append(word.lower())
+    return " ".join(shown)
+
+
 templates.env.filters["plain_enums"] = plain_enums
 templates.env.filters["sentence_case"] = sentence_case
+templates.env.filters["evidence_label"] = evidence_label
 
 
 # ---------------------------------------------------------------------------

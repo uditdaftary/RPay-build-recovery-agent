@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import aging_plate, LABELS %}
+{% from "_macros.html" import aging_plate, brand_link, LABELS %}
 
 {% block title %}Invoice #{{ invoice.invoice_id }} resolution | {{ invoice.supplier }}{% endblock %}
 
@@ -8,7 +8,17 @@
 {% endblock %}
 
 {% block wrap_class %}wrap-narrow{% endblock %}
-{% block nav %}{% endblock %}
+{# The debtor is not browsing the site, so no nav. A slim strip says whose page this is, that the
+   invoice is synthetic, which gateway mode it runs in, and how to get back. #}
+{% block nav %}
+<header class="site-nav" role="banner">
+  <div class="site-nav__inner">
+    {{ brand_link() }}
+    <p class="strip-note">Synthetic invoice, seed {{ ledger_seed }}.{% if razorpay_mode %} Razorpay {{ razorpay_mode }} mode.{% endif %}</p>
+    <a href="/app" class="strip-link">Back to the app</a>
+  </div>
+</header>
+{% endblock %}
 {% block footer %}{% endblock %}
 
 {% block content %}
@@ -220,6 +230,26 @@
     text-align: center;
   }
 
+  /* Header strip. The shared nav bar, with the one line a debtor needs in place of the links. */
+  .strip-note {
+    max-width: none;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--step-label);
+  }
+
+  .strip-link {
+    font-size: var(--step-dense);
+  }
+
+  @media (max-width: 768px) {
+    .strip-note {
+      order: 3;
+      width: 100%;
+      padding-bottom: var(--space-2);
+    }
+  }
+
   @media (max-width: 480px) {
     .door-header {
       flex-direction: column;
@@ -239,17 +269,11 @@
     <div class="amount-label">Outstanding payable balance</div>
     <div class="amount-plate"><span class="plate plate-brass plate-xl">₹{{ amount_display }}</span></div>
 
-    {% set overdue_days = invoice.days_overdue|int %}
-    {% if overdue_days < 15 %}
-      {{ aging_plate('low', overdue_days ~ ' days overdue') }}
-    {% elif overdue_days <= 45 %}
-      {{ aging_plate('mid', overdue_days ~ ' days overdue') }}
-    {% else %}
-      {{ aging_plate('high', overdue_days ~ ' days overdue') }}
-    {% endif %}
+    {{ aging_plate(invoice.days_overdue | int) }}
 
-    <!-- Lifecycle timeline -->
+    {# One region the page redraws in place after a promise or an objection (see syncFromServer). #}
     {% set outcome = LABELS.outcome.get(invoice.status) %}
+    <div data-sync="state">
     <ol class="timeline" aria-label="Invoice settlement lifecycle">
       <li class="timeline-step completed">
         <div class="timeline-dot" aria-hidden="true">
@@ -280,14 +304,15 @@
     {% if invoice.status == 'DISPUTED' %}
     <div class="callout objection-note" id="objection-note" role="status">
       <p><strong>Objection on record.</strong>{% if invoice.dispute_category %} Category: {{ LABELS.dispute.get(invoice.dispute_category, invoice.dispute_category) }}.{% endif %}</p>
-      <p>Payment and promise are closed while it is open.{% if invoice.evidence_required %} Documents asked for: {{ invoice.evidence_required }}{% endif %}</p>
+      <p>Payment and promise are closed while it is open.{% if invoice.evidence_required %} Documents asked for: {{ invoice.evidence_required | evidence_label }}{% endif %}</p>
     </div>
     {% endif %}
+    </div>
   </header>
 
   <!-- Door 1: pay now -->
-  <section class="panel door{% if not doors.pay.open %} door--closed{% endif %}" id="door-pay" aria-labelledby="pay-heading">
-    <div class="door-header">
+  <section class="panel door{% if not doors.pay.open %} door--closed{% endif %}" id="door-pay" data-door aria-labelledby="pay-heading">
+    <div class="door-header" data-sync="pay-head">
       <div class="door-title">
         <div class="door-icon" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
@@ -296,18 +321,14 @@
       </div>
       {% if not doors.pay.open %}<span class="plate plate-quiet">Closed</span>{% endif %}
     </div>
-    {% if doors.pay.open %}
-    <p>Pay the balance through Razorpay Checkout.</p>
-    {% else %}
-    <p class="door-reason">{{ doors.pay.reason }}</p>
-    {% endif %}
+    <p data-sync="pay-copy"{% if not doors.pay.open %} class="door-reason"{% endif %}>{% if doors.pay.open %}Pay the balance through Razorpay Checkout.{% else %}{{ doors.pay.reason }}{% endif %}</p>
     <button id="pay" class="btn btn-primary btn-lg"{% if not doors.pay.open %} disabled{% endif %}><span id="pay-btn-text">Pay ₹{{ amount_display }}</span></button>
     <div id="pay-status" class="status" role="status" aria-live="polite"></div>
   </section>
 
   <!-- Door 2: promise a date -->
-  <section class="panel door{% if not doors.promise.open %} door--closed{% endif %}" id="door-promise" aria-labelledby="promise-heading">
-    <div class="door-header">
+  <section class="panel door{% if not doors.promise.open %} door--closed{% endif %}" id="door-promise" data-door aria-labelledby="promise-heading">
+    <div class="door-header" data-sync="promise-head">
       <div class="door-title">
         <div class="door-icon" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -316,15 +337,18 @@
       </div>
       {% if not doors.promise.open %}<span class="plate plate-quiet">Closed</span>{% endif %}
     </div>
-    {% if doors.promise.open %}
-    <p>Need more time? Name the date you will pay. While that date is open, further payment requests are held.</p>
-    {% else %}
-    <p class="door-reason">{{ doors.promise.reason }}</p>
-    {% endif %}
+    {# The saved date comes from the invoice, so a reload and an in-place redraw show the same. #}
+    <p data-sync="promise-copy"{% if not doors.promise.open %} class="door-reason"{% endif %}>
+      {%- if not doors.promise.open %}{{ doors.promise.reason }}
+      {%- elif promise_running %}Your date is on record: <strong>{{ promised_date_display }}</strong>. Further payment requests are held until then. You can only bring it forward.
+      {%- elif promised_date %}The date you named, {{ promised_date_display }}, has passed. Name a new date if you need more time.
+      {%- else %}Need more time? Name the date you will pay. While that date is open, further payment requests are held.
+      {%- endif -%}
+    </p>
     <div class="action-form">
       <div class="field">
         <label for="promised-date">When will you pay?</label>
-        <input type="date" id="promised-date" min="{{ promise_min }}" max="{{ promise_max }}"{% if not doors.promise.open %} disabled{% endif %}>
+        <input type="date" id="promised-date" min="{{ promise_min }}" max="{{ promise_max }}"{% if promise_running %} value="{{ promised_date }}"{% endif %}{% if not doors.promise.open %} disabled{% endif %}>
       </div>
       <button id="promise" class="btn btn-secondary"{% if not doors.promise.open %} disabled{% endif %}>Submit promise to pay</button>
     </div>
@@ -332,8 +356,8 @@
   </section>
 
   <!-- Door 3: raise a dispute -->
-  <section class="panel door{% if not doors.dispute.open %} door--closed{% endif %}" id="door-dispute" aria-labelledby="dispute-heading">
-    <div class="door-header">
+  <section class="panel door{% if not doors.dispute.open %} door--closed{% endif %}" id="door-dispute" data-door aria-labelledby="dispute-heading">
+    <div class="door-header" data-sync="dispute-head">
       <div class="door-title">
         <div class="door-icon" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
@@ -342,13 +366,12 @@
       </div>
       {% if not doors.dispute.open %}<span class="plate plate-quiet">Closed</span>{% elif invoice.status == 'DISPUTED' %}<span class="plate plate-quiet">On record</span>{% endif %}
     </div>
-    {% if not doors.dispute.open %}
-    <p class="door-reason">{{ doors.dispute.reason }}</p>
-    {% elif invoice.status == 'DISPUTED' %}
-    <p>An objection is already on record. Sending another replaces its text.</p>
-    {% else %}
-    <p>A rate difference, damaged goods or TDS withheld? Send the reason. It is recorded, follow-up on this invoice stops, and a person picks it up.</p>
-    {% endif %}
+    <p data-sync="dispute-copy"{% if not doors.dispute.open %} class="door-reason"{% endif %}>
+      {%- if not doors.dispute.open %}{{ doors.dispute.reason }}
+      {%- elif invoice.status == 'DISPUTED' %}An objection is already on record. Sending another replaces its text.
+      {%- else %}A rate difference, damaged goods or TDS withheld? Send the reason. It is recorded, follow-up on this invoice stops, and a person picks it up.
+      {%- endif -%}
+    </p>
     <div class="action-form">
       <div class="field">
         <div class="field-head">
@@ -363,7 +386,7 @@
   </section>
 
   <footer class="compliance-note">
-    Paying, naming a date and raising an objection are each recorded against this invoice.
+    {% if writes_off %}Write actions are off in this demo. Nothing you press here is recorded.{% else %}Paying, naming a date and raising an objection are each recorded against this invoice.{% endif %}
   </footer>
 </div>
 {% endblock %}
@@ -407,17 +430,86 @@
       // The server answers 409 with demo_writes_off when this demo has write actions switched
       // off. That is a state of the demo, not a fault, so it is shown as a note.
       failure.writesOff = res.status === 409 && data.demo_writes_off === true;
+      // A refusal the debtor can act on (already settled, nothing to collect, session full) is a
+      // 4xx the server wrote for them. A gateway failure is flagged by create_order and also
+      // arrives as a 400, so the flag is what tells the two apart.
+      failure.refusal = res.status < 500 && data.payment_unavailable !== true;
       throw failure;
     }
     return data;
   }
 
+  // Pay is shut while an order is in flight, and for good once the checkout has confirmed a
+  // payment. The server renders Pay open until the webhook settles the invoice, so a redraw
+  // that copied that state across would reopen it under "Payment received" and let a second
+  // full-balance order be created. While either flag is set a redraw may only disable Pay.
+  const payGuard = { inFlight: false, confirmed: false };
+  const payMayOpen = () => !payGuard.inFlight && !payGuard.confirmed;
+
+  // Redraws the page to the state a reload would show. The server renders the page from the
+  // invoice's state, so asking it again keeps that decision in one place; this copies the parts
+  // that change: every [data-sync] region, each door's class, and each control's disabled, min,
+  // max and date value. The status lines are outside those regions and stay as they are.
+  async function syncFromServer() {
+    const res = await fetch(location.pathname + location.search, {
+      headers: { "X-Page-Refresh": "1" },
+      cache: "no-store",
+      credentials: "same-origin",
+    });
+    if (!res.ok) throw new Error("refresh failed with status " + res.status);
+    const fresh = new DOMParser().parseFromString(await res.text(), "text/html");
+    // A part the fresh page lacks is a template that no longer matches this script. Skipping it
+    // would leave stale doors under a success message, so it fails the redraw instead.
+    const lacks = (what) => { throw new Error("the fresh page has no " + what); };
+    document.querySelectorAll("[data-sync]").forEach((region) => {
+      const next = fresh.querySelector('[data-sync="' + region.dataset.sync + '"]');
+      if (!next) lacks('[data-sync="' + region.dataset.sync + '"] region');
+      region.innerHTML = next.innerHTML;
+      region.className = next.className;
+    });
+    document.querySelectorAll("[data-door]").forEach((door) => {
+      const next = fresh.getElementById(door.id);
+      if (!next) lacks("#" + door.id + " door");
+      door.className = next.className;
+      door.querySelectorAll("button, input, textarea").forEach((control) => {
+        const twin = fresh.getElementById(control.id);
+        if (!twin) lacks("#" + control.id + " control");
+        if (control.id === "pay" && !payMayOpen() && !twin.disabled) return;
+        control.disabled = twin.disabled;
+        ["min", "max"].forEach((name) => {
+          if (twin.hasAttribute(name)) control.setAttribute(name, twin.getAttribute(name));
+          else control.removeAttribute(name);
+        });
+        if (control.type === "date") control.value = twin.getAttribute("value") || "";
+      });
+    });
+  }
+
+  // A write went through: say so, then redraw. If the redraw fails the write still stands, and
+  // the page must not sit on a success message above stale doors, so it logs why and reloads,
+  // which shows the state the server holds. Returns true either way: the buttons are not this
+  // function's to re-enable, because the page is either redrawn or leaving.
+  async function succeeded(statusId, message) {
+    show(statusId, message, true);
+    try {
+      await syncFromServer();
+    } catch (err) {
+      console.error("could not redraw the page after the change; reloading:", err);
+      location.reload();
+    }
+    return true;
+  }
+
   document.getElementById("pay").addEventListener("click", async () => {
+    // A scripted or double click reaches a disabled button's listener too; the guard, not the
+    // disabled attribute, is what keeps a second order from being created.
+    if (payGuard.inFlight || payGuard.confirmed) return;
     const button = document.getElementById("pay");
     const btnTextEl = button.querySelector('#pay-btn-text');
     const originalText = btnTextEl ? btnTextEl.textContent : button.textContent;
+    payGuard.inFlight = true;
     button.disabled = true;
-    if (btnTextEl) { btnTextEl.textContent = "Initiating secure checkout..."; } else { button.textContent = "Initiating secure checkout..."; }
+    if (btnTextEl) { btnTextEl.textContent = "Opening checkout"; } else { button.textContent = "Opening checkout"; }
     try {
       const order = await postJSON("/api/create-order", { token: TOKEN });
 
@@ -431,12 +523,21 @@
         prefill: { name: DEBTOR },
         modal: {
           ondismiss: () => {
+            // Closing the modal after a payment went through is not a cancellation.
+            if (payGuard.confirmed) return;
+            payGuard.inFlight = false;
             button.disabled = false;
             if (btnTextEl) { btnTextEl.textContent = originalText; } else { button.textContent = originalText; }
             show("pay-status", "Payment was cancelled. Nothing has been charged.", false);
           },
         },
         handler: async (response) => {
+          // The checkout has taken the payment, so Pay is shut for the life of the page whatever
+          // verify answers, and nothing below this handler reopens it: the webhook, not this page,
+          // settles the invoice. A retry that succeeds after payment.failed lands here too.
+          payGuard.confirmed = true;
+          button.disabled = true;
+          if (btnTextEl) { btnTextEl.textContent = "Payment received"; } else { button.textContent = "Payment received"; }
           try {
             await postJSON("/api/verify-payment", {
               razorpay_order_id: response.razorpay_order_id,
@@ -444,16 +545,16 @@
               razorpay_signature: response.razorpay_signature,
             });
             show("pay-status", "Payment received. Thank you.", true);
-            if (btnTextEl) { btnTextEl.textContent = "Payment received"; } else { button.textContent = "Payment received"; }
           } catch (err) {
             show("pay-status", "Payment went through but we could not confirm it here. Our team will reconcile it.", false);
-            if (btnTextEl) { btnTextEl.textContent = originalText; } else { button.textContent = originalText; }
-            button.disabled = false;
           }
         },
       });
 
       checkout.on("payment.failed", (response) => {
+        // A failed attempt after a confirmed payment must not reopen Pay or overwrite its status.
+        if (payGuard.confirmed) return;
+        payGuard.inFlight = false;
         button.disabled = false;
         if (btnTextEl) { btnTextEl.textContent = originalText; } else { button.textContent = originalText; }
         const reason = (response.error && response.error.description) || "The payment did not go through.";
@@ -462,7 +563,16 @@
 
       checkout.open();
     } catch (err) {
-      show("pay-status", err.message, err.writesOff ? null : false);
+      if (err.writesOff || err.refusal) {
+        show("pay-status", err.message, err.writesOff ? null : false);
+      } else {
+        // Anything else is not the debtor's to act on: the gateway, the network, or a checkout
+        // script that did not load. One plain line on the page, the raw error in the console.
+        console.error("could not start the payment:", err);
+        show("pay-status", "Payment could not start. Try again in a minute.", false);
+      }
+      // After the message is on screen, so a press cannot land before the debtor has read why.
+      payGuard.inFlight = false;
       button.disabled = false;
       if (btnTextEl) { btnTextEl.textContent = originalText; } else { button.textContent = originalText; }
     }
@@ -477,13 +587,15 @@
       return show("promise-status", "Pick a date between " + field.min + " and " + field.max + ".", false);
     }
     btn.disabled = true;
+    let redrawn = false;
     try {
       await postJSON("/api/promise", { token: TOKEN, promised_date: value });
-      show("promise-status", "Noted. We will check back on " + value + ".", true);
+      redrawn = await succeeded("promise-status", "Noted. Your date is on record.");
     } catch (err) {
       show("promise-status", err.message, err.writesOff ? null : false);
     } finally {
-      btn.disabled = false;
+      // A redraw has already set this button from the server; only a failure re-enables it.
+      if (!redrawn) btn.disabled = false;
     }
   });
 
@@ -492,18 +604,22 @@
     const reason = document.getElementById("dispute-reason").value.trim();
     if (!reason) return show("dispute-status", "Describe the problem first.", false);
     btn.disabled = true;
+    let redrawn = false;
     try {
       const res = await postJSON("/api/dispute", { token: TOKEN, reason: reason });
-      const statNote = res.statutory_clock_suspended
-        ? " • MSMED statutory interest clock paused pending resolution."
-        : " • Objection logged past the 15-day deemed acceptance window.";
-      const msg = "Objection raised [" + (DISPUTE_LABELS[res.category] || res.category) + "]" + statNote
-        + "\nRequired documentation: " + res.evidence_required;
-      show("dispute-status", msg, true);
+      const clock = res.statutory_clock_suspended
+        ? "The MSMED statutory interest clock is paused while it is open."
+        : "It was logged after the 15-day deemed acceptance window.";
+      const msg = "Objection recorded. Category: " + (DISPUTE_LABELS[res.category] || res.category) + ". "
+        + clock + " Documents asked for: " + res.evidence_display + ".";
+      // The reason is on record now, and a reload shows an empty field.
+      disputeTextarea.value = "";
+      charCounter.textContent = "0 / {{ dispute_reason_max }}";
+      redrawn = await succeeded("dispute-status", msg);
     } catch (err) {
       show("dispute-status", err.message, err.writesOff ? null : false);
     } finally {
-      btn.disabled = false;
+      if (!redrawn) btn.disabled = false;
     }
   });
 </script>

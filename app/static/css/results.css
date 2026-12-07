@@ -1,0 +1,544 @@
+/*
+ * Results page layout. Colour, type and components come from tokens.css and components.css.
+ * The grid and breakpoint rules below are asserted by test_ui_responsiveness_and_reactiveness.py.
+ */
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.results-header {
+  margin-bottom: var(--space-5);
+}
+
+.results-header .split p {
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.results-header h1 {
+  font-size: var(--step-4);
+}
+
+.results-header__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.block {
+  margin-bottom: var(--space-5);
+}
+
+.block-head {
+  margin-bottom: var(--space-5);
+}
+
+.block-head--tight {
+  align-items: center;
+  margin-bottom: var(--space-3);
+}
+
+.block-title {
+  font-size: var(--step-1);
+}
+
+.cluster--tight {
+  --cluster-gap: var(--space-2);
+}
+
+.run-notes ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  font-size: var(--step-dense);
+}
+
+.chevron {
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.icon-lead {
+  margin-right: 4px;
+}
+
+.modal-label {
+  margin-bottom: var(--space-2);
+}
+
+.draft-meta .details-heading {
+  margin: 0;
+}
+
+.col-debtor { width: 28%; }
+.col-baseline { width: 22%; }
+.col-agent { width: 24%; }
+.col-verdict { width: 18%; }
+.col-action { width: 8%; text-align: right; }
+.cell-end { text-align: right; }
+
+/* Evaluation controls */
+.eval-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+
+.eval-form .field {
+  flex: 1;
+  min-width: 150px;
+}
+
+.eval-form__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+}
+
+.eval-form__check label {
+  cursor: pointer;
+  user-select: none;
+}
+
+.eval-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* KPI cards: one flat panel each. */
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4) var(--space-5);
+  background: var(--raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+.stat-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  color: var(--text-muted);
+  font-family: var(--font-label);
+  font-size: var(--step-dense);
+  font-weight: var(--weight-strong);
+}
+
+.stat-card-val {
+  color: var(--text-strong);
+  font-family: var(--font-label);
+  font-size: var(--step-4);
+  font-weight: var(--weight-strong);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-card-val .stat-unit {
+  color: var(--text-muted);
+  font-size: var(--step-0);
+  font-weight: var(--weight-medium);
+}
+
+.stat-card-sub {
+  margin-top: var(--space-2);
+  color: var(--text);
+  font-size: var(--step-dense);
+  line-height: var(--leading-dense);
+}
+
+/* Strategy distribution */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  font-size: var(--step-dense);
+}
+
+.legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.legend__swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-sm);
+}
+
+.legend__swatch--agent {
+  background: var(--route);
+}
+
+.legend__swatch--baseline {
+  background: var(--text-muted);
+}
+
+.strat-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.strat-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.strat-name {
+  flex-shrink: 0;
+  width: 170px;
+  min-width: 0;
+}
+
+.bar-container {
+  display: flex;
+  flex-grow: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--step-label);
+}
+
+.bar-label {
+  flex-shrink: 0;
+  width: 56px;
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+}
+
+/* A native meter carries the share, so no width is written inline. appearance: none is
+   what lets the browser-specific parts below take a colour. */
+.bar {
+  flex-grow: 1;
+  height: 12px;
+  border: 0;
+  background: var(--ground-deep);
+  border-radius: var(--radius-sm);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.bar::-webkit-meter-bar {
+  height: 12px;
+  border: 0;
+  background: var(--ground-deep);
+  border-radius: var(--radius-sm);
+}
+
+.bar--agent::-webkit-meter-optimum-value {
+  background: var(--route);
+  border-radius: var(--radius-sm);
+}
+
+.bar--baseline::-webkit-meter-optimum-value {
+  background: var(--text-muted);
+  border-radius: var(--radius-sm);
+}
+
+.bar--agent::-moz-meter-bar {
+  background: var(--route);
+  border-radius: var(--radius-sm);
+}
+
+.bar--baseline::-moz-meter-bar {
+  background: var(--text-muted);
+  border-radius: var(--radius-sm);
+}
+
+.bar-val {
+  flex-shrink: 0;
+  width: 72px;
+  color: var(--text-strong);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-val small {
+  color: var(--text-muted);
+  font-size: var(--step-label);
+  font-weight: var(--weight-regular);
+}
+
+/* Adjudication matrix */
+.matrix-table {
+  width: 100%;
+  text-align: left;
+  font-size: var(--step-dense);
+}
+
+.matrix-table th {
+  padding: 10px 14px;
+  font-family: var(--font-label);
+  font-size: var(--step-label);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+  color: var(--text-muted);
+  background: var(--ground-deep);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.matrix-table td {
+  padding: 12px 14px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.matrix-row-main {
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.matrix-row-main:hover {
+  background: var(--raised-hover);
+}
+
+.matrix-row-details {
+  display: none;
+}
+
+.matrix-row-details.open {
+  display: table-row;
+}
+
+.matrix-row-details > td {
+  background: var(--ground-deep);
+}
+
+.cell-name {
+  color: var(--text-strong);
+  font-weight: var(--weight-strong);
+}
+
+.cell-sub {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--step-label);
+}
+
+.cell-sub .plate {
+  margin-right: var(--space-1);
+}
+
+.action-detail {
+  margin-left: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--step-label);
+}
+
+/* minmax(0, 1fr) and min-width: 0 let a column shrink below its content, so a long
+   nowrap subject is cut with an ellipsis instead of pinning the other column. */
+/* The drill-down row (td) is already a tonal step, so the box adds no frame. */
+.details-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.details-box > div {
+  min-width: 0;
+}
+
+.details-box > div > * + * {
+  margin-top: var(--space-3);
+}
+
+.details-heading {
+  margin-bottom: var(--space-1);
+  color: var(--text-strong);
+  font-size: var(--step-dense);
+}
+
+.callout p {
+  margin: var(--space-1) 0 0;
+  font-size: var(--step-dense);
+  line-height: var(--leading-dense);
+}
+
+.draft-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.draft-subject {
+  margin-bottom: var(--space-3);
+  overflow: hidden;
+  font-size: var(--step-dense);
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn-details-toggle svg {
+  display: inline-block;
+}
+
+/* Draft preview dialog */
+.modal-titles h3 {
+  font-size: var(--step-1);
+}
+
+.modal-titles p {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.modal-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.modal-block {
+  margin-bottom: var(--space-4);
+}
+
+.modal-block__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.modal-subject {
+  padding: var(--space-3);
+  font-size: var(--step-dense);
+  font-weight: var(--weight-strong);
+  color: var(--text-strong);
+  background: var(--ground-deep);
+  border-radius: var(--radius);
+}
+
+#modal-body {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.modal-compliance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--step-dense);
+}
+
+.modal-compliance__text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--weight-strong);
+}
+
+/* The matrix can be wider than its wrapper (a long verdict plate, or a phone), and the
+   drill-down row spans the whole table. Sizing the box to the wrapper's visible width
+   (cqw) and pinning it to the left edge keeps its text on screen at any width. */
+.table-wrap {
+  container-type: inline-size;
+}
+
+.details-box {
+  position: sticky;
+  left: var(--space-3);
+  width: min(100%, calc(100cqw - 2 * var(--space-3)));
+}
+
+@media (max-width: 768px) {
+  .details-box { grid-template-columns: 1fr; }
+}
+
+/* Below 900px each case is a stacked block (debtor, calendar action, agent action, verdict,
+   then the drill-down) and the table never scrolls sideways. The table needs about 735px and
+   the wrapper has the viewport less 98px, so it stops fitting near 830px; 900px leaves the
+   table some room for longer figures. The DOM is unchanged; only display differs, and the
+   label above each value comes from its data-label. */
+@media (max-width: 899px) {
+  .matrix-table,
+  .matrix-table tbody {
+    display: block;
+  }
+
+  .matrix-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .matrix-row-main {
+    display: block;
+    padding: var(--space-4);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .matrix-row-main > td {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .matrix-row-main > td + td {
+    margin-top: var(--space-3);
+  }
+
+  .matrix-row-main > td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--step-label);
+    font-weight: var(--weight-medium);
+  }
+
+  /* .matrix-row-details stays display: none until .open; only the open state changes. */
+  .matrix-row-details.open {
+    display: block;
+  }
+
+  .matrix-row-details > td {
+    display: block;
+    padding: var(--space-4);
+  }
+
+  .details-box {
+    position: static;
+    width: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .strat-bar-wrap {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .strat-name {
+    width: 100%;
+  }
+}

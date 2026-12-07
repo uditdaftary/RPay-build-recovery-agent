@@ -1,4 +1,4 @@
-<!doctype html>
+{% from "_macros.html" import brand_link %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -32,10 +32,7 @@
 {% set live = live_status(request) %}
 <nav class="site-nav" aria-label="Main">
   <div class="site-nav__inner">
-    <a href="/" class="brand" aria-label="PayUpPal home">
-      <img class="brand__mark" src="/static/brand/payuppal-mark-small.svg" width="32" height="32" alt="">
-      <span>PayUpPal</span>
-    </a>
+    {{ brand_link() }}
     <ul class="nav-links">
       <li><a href="/" class="nav-link"{% if on_home | trim %} aria-current="page"{% endif %}>Home</a></li>
       <li><a href="/demo" class="nav-link"{% if on_demo | trim %} aria-current="page"{% endif %}>Demo</a></li>

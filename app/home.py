@@ -228,7 +228,7 @@ def _compute() -> dict[str, Any]:
             "agent_touches": metrics["agent_touches"],
             "calendar_touches": metrics["baseline_touches"],
             "matrix_total": len(matrix),
-            "matrix_agent_wins": sum(1 for row in matrix if row["verdict"].startswith("Agent Win")),
+            "matrix_agent_wins": sum(1 for row in matrix if row["verdict"].startswith("Agent wins")),
             "oldest_invoice_past_day_30": sum(1 for row in board if row["days_overdue"] > 30),
         },
         "live": LIVE_EVIDENCE,
