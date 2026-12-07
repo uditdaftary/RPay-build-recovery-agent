@@ -469,6 +469,66 @@
   .details-box { grid-template-columns: 1fr; }
 }
 
+/* Under 640px each case is a stacked block (debtor, calendar action, agent action, verdict,
+   then the drill-down) and the table never scrolls sideways. The DOM is unchanged; only
+   display differs, and the label above each value comes from its data-label. */
+@media (max-width: 639px) {
+  .matrix-table,
+  .matrix-table tbody {
+    display: block;
+  }
+
+  .matrix-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .matrix-row-main {
+    display: block;
+    padding: var(--space-4);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .matrix-row-main > td {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .matrix-row-main > td + td {
+    margin-top: var(--space-3);
+  }
+
+  .matrix-row-main > td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--step-label);
+    font-weight: var(--weight-medium);
+  }
+
+  /* .matrix-row-details stays display: none until .open; only the open state changes. */
+  .matrix-row-details.open {
+    display: block;
+  }
+
+  .matrix-row-details > td {
+    display: block;
+    padding: var(--space-4);
+  }
+
+  .details-box {
+    position: static;
+    width: auto;
+  }
+}
+
 @media (max-width: 600px) {
   .strat-bar-wrap {
     flex-direction: column;

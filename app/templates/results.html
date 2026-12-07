@@ -210,15 +210,15 @@
               <span>{{ item.archetype | default(item.case_name) | plain_enums }}</span>
             </div>
           </td>
-          <td>
+          <td data-label="Calendar action">
             {{ strategy_plate(baseline_parts[0]) }}{% if baseline_parts | length > 1 %}<span class="action-detail">({{ baseline_parts[1] }}</span>{% endif %}
             <div class="cell-sub">Fixed ladder</div>
           </td>
-          <td>
+          <td data-label="{{ run.agent_label }}">
             {{ strategy_plate(agent_parts[0]) }}{% if agent_parts | length > 1 %}<span class="action-detail">({{ agent_parts[1] }}</span>{% endif %}
             {% if item.agent_provenance %}<div class="cell-sub" data-provenance="{{ item.agent_provenance.kind }}">{{ item.agent_provenance.label }}</div>{% endif %}
           </td>
-          <td>
+          <td data-label="Verdict">
             {% if item.verdict and item.verdict.startswith('Agent wins') %}
               <span class="plate plate-settled">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>

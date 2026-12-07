@@ -198,6 +198,28 @@ class TestUIResponsivenessAndReactiveness(unittest.TestCase):
         self.assertIn(".details-box { grid-template-columns: 1fr; }", css)
         self.assertIn("grid-template-columns: repeat(auto-fit, minmax(280px, 1fr))", css)
 
+    def test_results_matrix_stacks_under_640px_in_reading_order(self):
+        """No sideways scroll on a phone: debtor, calendar action, agent action, verdict.
+
+        The width itself was measured in a browser at 390px; what the suite can hold is the
+        order of the cells (the stack follows the DOM) and the rules that stack them.
+        """
+        soup = BeautifulSoup(self.client.get("/results").text, "html.parser")
+        for row in soup.select(".matrix-row-main"):
+            cells = row.find_all("td", recursive=False)
+            self.assertEqual(
+                [cell.get("data-label") for cell in cells[1:4]],
+                ["Calendar action", "Agent (offline stand-in)", "Verdict"],
+            )
+            self.assertTrue(cells[0].select_one(".cell-name"))
+        css = self.client.get("/static/css/results.css").text
+        stacked = css[css.index("@media (max-width: 639px)"):]
+        self.assertRegex(stacked, r"\.matrix-row-main\s*\{[^}]*display:\s*block")
+        self.assertRegex(stacked, r"\.matrix-row-main > td\s*\{[^}]*display:\s*block")
+        self.assertIn("content: attr(data-label)", stacked)
+        # An open drill-down row has to be shown as a block too, or it stays a table row.
+        self.assertRegex(stacked, r"\.matrix-row-details\.open\s*\{[^}]*display:\s*block")
+
     def test_operator_console_authenticated_elements(self):
         with patch.dict("os.environ", {"OPERATOR_API_KEY": "test-key-op"}):
             response = self.client.get("/operator?key=test-key-op")
