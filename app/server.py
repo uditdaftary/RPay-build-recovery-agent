@@ -48,7 +48,7 @@ from app.disputes import (
     recompute_statutory_dates_on_dispute,
 )
 from app.envelope import Strategy
-from app.ledger import InvoiceState, generate
+from app.ledger import InvoiceState, format_inr, generate
 from app.ledger import balance_paise as _balance_paise
 from app.mandate import (
     MandateFailureCode,
@@ -585,22 +585,6 @@ def _record_for_operator(event: str, **fields: Any) -> None:
         audit.record(event, **fields)
 
 
-def format_inr(paise: int) -> str:
-    """Format paise as rupees with Indian digit grouping (12,34,567.00)."""
-    rupees, remainder = divmod(paise, 100)
-    digits = str(rupees)
-    if len(digits) > 3:
-        head, tail = digits[:-3], digits[-3:]
-        parts = []
-        while len(head) > 2:
-            parts.insert(0, head[-2:])
-            head = head[:-2]
-        if head:
-            parts.insert(0, head)
-        digits = ",".join(parts + [tail])
-    return f"{digits}.{remainder:02d}"
-
-
 def _lookup_invoice(token: str) -> dict | None:
     """An invoice with its durable lifecycle folded in. The only way to read INVOICES."""
     _hydrate_invoices()
@@ -768,7 +752,7 @@ def index(request: Request) -> HTMLResponse:
     """The explainer. Every figure comes from `app.home`, which runs the real envelope."""
     context = home.home_context()
     debtor = context["debtor"]
-    debtor["amount_display"] = format_inr(debtor["amount_paise"])
+    debtor["amount_display"] = format_inr(debtor["amount_paise"], symbol="")
     # Existence only, so the page never waits on the durable store. The resolution page
     # itself hydrates and decides what the buyer sees.
     path = context["decision"]["resolution_path"]
@@ -803,7 +787,7 @@ def resolution_page(request: Request, token: str) -> HTMLResponse:
             "invoice": invoice,
             # The balance still owed, not the face value: a part-paid invoice shows and
             # charges the remainder.
-            "amount_display": format_inr(balance_paise),
+            "amount_display": format_inr(balance_paise, symbol=""),
             "doors": _door_states(invoice, balance_paise=balance_paise, writes_off=writes_off),
             "razorpay_key_id": config.RAZORPAY_KEY_ID,
             # The header strip states these, so they are read, not written into the template.
@@ -1408,12 +1392,15 @@ def export_audit_log(request: Request, format: str = "json") -> Response:
     limit = None if is_operator else config.VISITOR_EXPORT_MAX_EVENTS
     exported = export_audit_events(format_type=format_type, redact=not is_operator, limit=limit)
     media_type = "application/json" if format_type == "json" else "text/csv"
+    # Excel on Windows opens a BOM-less CSV in the ANSI code page, so the rupee sign in the
+    # rows would arrive as garbage. The BOM tells it the file is UTF-8.
+    body: str | bytes = exported.encode("utf-8-sig") if format_type == "csv" else exported
     headers = {
         "Content-Disposition": f'attachment; filename="audit_events.{format_type}"',
         "X-Operator-View": "true" if is_operator else "false",
         "X-Export-Event-Limit": "none" if limit is None else str(limit),
     }
-    return Response(content=exported, media_type=media_type, headers=headers)
+    return Response(content=body, media_type=media_type, headers=headers)
 
 
 # ---------------------------------------------------------------------------
@@ -1924,7 +1911,7 @@ def app_home(request: Request) -> Response:
         invoice = _lookup_invoice(token)
         if invoice is not None:
             rows.append(
-                {"token": token, "amount_display": format_inr(_balance_paise(invoice)), **invoice}
+                {"token": token, "amount_display": format_inr(_balance_paise(invoice), symbol=""), **invoice}
             )
     return templates.TemplateResponse(
         request,
@@ -1982,15 +1969,15 @@ def _demo_case_view(case: demo.DemoCase) -> dict[str, Any]:
     return {
         "debtor": debtor,
         "merchant": case.merchant,
-        "value_display": format_inr(debtor["trailing_12m_value_paise"]),
+        "value_display": format_inr(debtor["trailing_12m_value_paise"], symbol=""),
         "invoices": case.invoices,
         "invoice_rows": [
             {
                 "invoice_id": invoice["invoice_id"],
                 "state": invoice["state"],
                 "days_overdue": invoice["days_overdue"],
-                "amount_display": format_inr(invoice["amount_paise"]),
-                "balance_display": format_inr(_balance_paise(invoice)),
+                "amount_display": format_inr(invoice["amount_paise"], symbol=""),
+                "balance_display": format_inr(_balance_paise(invoice), symbol=""),
             }
             for invoice in case.invoices
         ],
@@ -2006,7 +1993,7 @@ def _demo_run_view(case: demo.DemoCase, run: demo.DemoRun, *, redact: bool) -> d
     """
     decision = run.decision.model_dump(mode="json")
     ask = run.decision.ask_amount_paise
-    decision["ask_display"] = f"₹{format_inr(ask)}" if ask else "No amount asked"
+    decision["ask_display"] = format_inr(ask) if ask else "No amount asked"
     token = demo.resolution_token(case, run.decision)
     view = {
         "decision": decision,

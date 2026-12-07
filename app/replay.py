@@ -23,7 +23,7 @@ from app.config import PROJECT_ROOT
 from app.envelope import Strategy
 from app.llm import OFFLINE_EVALUATOR
 from app.strategist import StrategistDecision
-from run_experiment import ExperimentResult, PortfolioMetrics
+from run_experiment import ExperimentResult, PortfolioMetrics, refresh_action_labels
 
 logger = logging.getLogger(__name__)
 
@@ -63,18 +63,28 @@ def load(seed: int, as_of: str | None = None) -> ExperimentResult | None:
         )
         return None
 
+    agent_decisions = [_labelled(d, payload["is_live_llm"]) for d in payload["agent_decisions"]]
+    baseline_decisions = [
+        BaselineDecision(**{**d, "strategy": Strategy(d["strategy"])})
+        for d in payload["baseline_decisions"]
+    ]
     return ExperimentResult(
         seed=payload["seed"],
         as_of=payload["as_of"],
         is_live_llm=payload["is_live_llm"],
         portfolio=PortfolioMetrics(**payload["portfolio"]),
-        agent_decisions=[_labelled(d, payload["is_live_llm"]) for d in payload["agent_decisions"]],
-        baseline_decisions=[
-            BaselineDecision(**{**d, "strategy": Strategy(d["strategy"])})
-            for d in payload["baseline_decisions"]
-        ],
+        agent_decisions=agent_decisions,
+        baseline_decisions=baseline_decisions,
         comparative_metrics=payload["comparative_metrics"],
-        adjudication_matrix=[_current_wording(row) for row in payload["adjudication_matrix"]],
+        # The action strings are rebuilt through the shared formatter (money), and the verdict is
+        # read through to today's casing. The decisions, their model-written reasoning, every
+        # rationale and the rest of each verdict are served as captured.
+        adjudication_matrix=[
+            _current_wording(row)
+            for row in refresh_action_labels(
+                payload["adjudication_matrix"], agent_decisions, baseline_decisions
+            )
+        ],
     )
 
 

@@ -60,6 +60,7 @@ def main() -> None:
         cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",  # the report carries the rupee sign; see run_experiment.main
     )
     if res.returncode != 0:
         print(f"\nFAIL: Benchmark experiment execution failed:\n{res.stderr}")
