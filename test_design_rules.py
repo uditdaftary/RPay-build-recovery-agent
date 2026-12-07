@@ -31,6 +31,16 @@ def read(path: Path) -> str:
 TOKEN_COLOUR = re.compile(r"var\(--[a-z0-9-]+\)")
 LENGTH = re.compile(r"-?\d+(?:\.\d+)?(?:px)?")
 TOAST_LIFT = "0 8px 24px rgb(0 0 0 / 0.45)"
+# An ampersand that reaches the screen, in any spelling: bare, &amp;, a numeric reference
+# (&#38;, &#x26;) or a script escape (backslash-u0026, backslash-x26, backslash-u{26}). A query
+# string's `&key=` join is the one exception, and `&&` is JS. Named entities (&middot;) and
+# other numeric references (&#183;) are not ampersands.
+COPY_AMPERSAND = re.compile(
+    r"(?:&amp;|&#0*38;|&#x0*26;)(?!\w+=)"
+    r"|(?<!&)&(?!&|amp;|#0*38;|#x0*26;|[a-z]+;|#\d+;|#x[0-9a-f]+;|\w+=)"
+    r"|\\u0026|\\x26|\\u\{0*26\}",
+    re.IGNORECASE,
+)
 
 
 def box_shadow_values(css: str) -> list[str]:
@@ -131,14 +141,45 @@ class TestDesignRules(unittest.TestCase):
 
     def test_copy_says_and_not_an_ampersand(self):
         """The product writes "and" ("Approve and send"). An ampersand in a template or a page
-        script is copy, except in a URL's query string, where `&key=` joins parameters, and in
-        `&&`. Named entities such as `&middot;` are not ampersands."""
-        copy_ampersand = re.compile(r"&amp;(?!\w+=)|(?<!&)&(?!&|amp;|[A-Za-z]+;|#\d+;|\w+=)")
+        script is copy, in any spelling, except in a URL's query string, where `&key=` joins
+        parameters, and in `&&`. Named entities such as `&middot;` are not ampersands."""
         for path in TEMPLATES + SCRIPTS:
             text = re.sub(r"\{#.*?#\}", "", read(path), flags=re.S)
-            for found in copy_ampersand.finditer(text):
+            for found in COPY_AMPERSAND.finditer(text):
                 line = text.count(chr(10), 0, found.start()) + 1
                 self.fail(f"{path.name}:{line} writes an ampersand: {text.splitlines()[line - 1].strip()}")
+
+    def test_the_ampersand_check_sees_every_spelling(self):
+        backslash = chr(92)
+        written = [
+            "Q & A",
+            "Q&A",
+            "AT&T",
+            "a &amp; b",
+            "a &#38; b",
+            "a &#038; b",
+            "a &#x26; b",
+            "a &#X26; b",
+            "const s = 'a " + backslash + "u0026 b';",
+            "const s = 'a " + backslash + "x26 b';",
+            "const s = 'a " + backslash + "u{26} b';",
+        ]
+        ignored = [
+            "a && b",
+            "x ? a && b : c",
+            "/results?seed=42&as_of=2026-08-26",
+            "/results?seed=42&amp;as_of=2026-08-26",
+            "/results?seed=42&#38;as_of=2026-08-26",
+            "family=Barlow:wght@400&family=Barlow+Semi+Condensed&display=swap",
+            "a &middot; b",
+            "a &bull; b",
+            "a &#183; b",
+            "a &#xB7; b",
+        ]
+        for text in written:
+            self.assertIsNotNone(COPY_AMPERSAND.search(text), f"misses {text}")
+        for text in ignored:
+            self.assertIsNone(COPY_AMPERSAND.search(text), f"flags {text}")
 
     def test_no_em_or_en_dashes_in_rendered_copy(self):
         for path in TEMPLATES + SCRIPTS:
