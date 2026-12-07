@@ -12,7 +12,7 @@ import re
 
 from fastapi.testclient import TestClient
 
-from app import llm
+from app import llm, replay
 from app.ledger import ASCII_RUPEE_SIGN, LEDGER_PATH, format_inr
 from app.server import DEMO_DONE_COOKIE, app
 from app.strategist import decide_for_debtor
@@ -82,3 +82,30 @@ def test_model_prompt_carries_the_rupee_sign_unescaped() -> None:
     assert len(prompts) == 1, "the debtor never reached the model, so the prompt was not built"
     assert "₹" in prompts[0]
     assert "\\u20b9" not in prompts[0]
+
+
+def test_replayed_run_rebuilds_its_action_strings_and_keeps_everything_else() -> None:
+    """A captured run was saved with `Rs 6,262,660`; it is shown with today's formatter."""
+    stored = json.loads(replay.replay_path(2026).read_text(encoding="utf-8"))
+    run = replay.load(2026)
+    assert run is not None
+    shown = {row["debtor_id"]: row for row in run.adjudication_matrix}
+
+    assert shown["DEB-004"]["agent_action"] == "REQUEST_PAYMENT (email, ₹1,32,800.00)"
+    assert shown["DEB-005"]["baseline_action"] == "ESCALATE (email, ₹62,62,660.00)"
+    assert shown["DEB-008"]["agent_action"] == "WAIT (none, ₹0.00)"
+
+    money = re.compile(r"(Rs |₹)[\d,.]+")
+    for saved in stored["adjudication_matrix"]:
+        row = shown[saved["debtor_id"]]
+        for key in ("baseline_action", "agent_action"):
+            _assert_indian_money(row[key], f"{saved['debtor_id']} {key}")
+            # Same strategy and channel as captured: only the money token was rewritten.
+            assert money.sub("<amount>", row[key]) == money.sub("<amount>", saved[key])
+        untouched = {k: v for k, v in saved.items() if not k.endswith("_action")}
+        assert {k: v for k, v in row.items() if not k.endswith("_action")} == untouched
+
+    # Model-written text is never rewritten.
+    assert [d.reasoning for d in run.agent_decisions] == [
+        d["reasoning"] for d in stored["agent_decisions"]
+    ]

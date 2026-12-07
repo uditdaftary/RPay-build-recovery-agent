@@ -616,6 +616,50 @@ _DEFAULT_ADJUDICATION_CASES: list[dict[str, Any]] = [
 ]
 
 
+def _action_label(strategy: str, channel: str, ask_amount_paise: int | None) -> str:
+    if ask_amount_paise is None:
+        return f"{strategy} ({channel})"
+    return f"{strategy} ({channel}, {format_inr(ask_amount_paise)})"
+
+
+def baseline_action_label(decision: BaselineDecision | None) -> str:
+    """The matrix's one-line description of what the calendar baseline did."""
+    if decision is None:
+        return "N/A"
+    return _action_label(decision.strategy.value, decision.channel, decision.ask_amount_paise)
+
+
+def agent_action_label(decision: StrategistDecision | None) -> str:
+    """The matrix's one-line description of what the agent did. No ask, no amount."""
+    if decision is None:
+        return "N/A"
+    return _action_label(decision.strategy.value, decision.channel.value, decision.ask_amount_paise)
+
+
+def refresh_action_labels(
+    matrix: list[dict[str, Any]],
+    agent_decisions: list[StrategistDecision],
+    baseline_decisions: list[BaselineDecision],
+) -> list[dict[str, Any]]:
+    """Rewrite a stored matrix's two action strings with today's formatter.
+
+    A captured run keeps the text it was saved with, and money in it was written before
+    `format_inr` grouped digits the Indian way. The strategy, channel and ask are all in the
+    stored decisions, so the label is rebuilt from them by the same functions a fresh run
+    uses. Every other field of every row, verdicts and rationales included, is untouched.
+    """
+    agent_by_id = {d.debtor_id: d for d in agent_decisions}
+    baseline_by_id = {d.debtor_id: d for d in baseline_decisions}
+    return [
+        {
+            **row,
+            "baseline_action": baseline_action_label(baseline_by_id.get(row["debtor_id"])),
+            "agent_action": agent_action_label(agent_by_id.get(row["debtor_id"])),
+        }
+        for row in matrix
+    ]
+
+
 def build_adjudication_matrix(
     agent_decisions: list[StrategistDecision],
     baseline_decisions: list[BaselineDecision],
@@ -691,9 +735,9 @@ def build_adjudication_matrix(
             "debtor_id": d_id,
             "debtor_name": d_name,
             "baseline_strategy": b_dec.strategy.value if b_dec else "N/A",
-            "baseline_action": f"{b_dec.strategy.value} ({b_dec.channel}, {format_inr(b_dec.ask_amount_paise)})" if b_dec else "N/A",
+            "baseline_action": baseline_action_label(b_dec),
             "agent_strategy": a_dec.strategy.value if a_dec else "N/A",
-            "agent_action": f"{a_dec.strategy.value} ({a_dec.channel.value}, {format_inr(a_dec.ask_amount_paise)})" if a_dec and a_dec.ask_amount_paise is not None else (f"{a_dec.strategy.value} ({a_dec.channel.value})" if a_dec else "N/A"),
+            "agent_action": agent_action_label(a_dec),
             "verdict": verdict,
             "rationale": rationale,
         })
