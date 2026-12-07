@@ -234,6 +234,64 @@ def test_the_kill_switch_button_is_never_signal_red_in_markup_or_script(
     assert 'btn.className = "btn btn-actuator btn-lock' not in html
 
 
+def _operator_html(*, kill_switch_active: bool, decisions: list | None = None) -> str:
+    return templates.get_template("operator.html").render(
+        request=None,
+        queue=[],
+        decisions=[] if decisions is None else decisions,
+        kill_switch_active=kill_switch_active,
+        is_operator=True,
+        operator_key="op-key",
+    )
+
+
+@pytest.mark.parametrize("kill_switch_active", [False, True])
+def test_the_operator_console_claims_no_tier_pipeline_or_stakes_it_does_not_have(kill_switch_active):
+    # Markup and script both: the toggle rewrites the description in the browser.
+    html = _operator_html(kill_switch_active=kill_switch_active)
+    for claim in (
+        "Production tier",
+        "tier 1",
+        "Safety actuator",
+        "Continuous",
+        "continuously",
+        "High-stakes",
+        "strictly halted",
+        "across all instances",
+        "Immutable",
+        "Execute the evaluation",
+    ):
+        assert claim not in html, claim
+    assert "Review queue, kill switch and decision log." in html
+    assert "Every decision, appended in order and never rewritten." in html
+
+
+def test_the_kill_switch_says_what_its_real_state_does():
+    off = BeautifulSoup(_operator_html(kill_switch_active=False), "html.parser")
+    engaged = BeautifulSoup(_operator_html(kill_switch_active=True), "html.parser")
+    assert "Kill switch is off. The agent may draft and queue messages." in off.find(id="kill-switch-desc").get_text()
+    assert "Drafting is halted" in engaged.find(id="kill-switch-desc").get_text()
+    # The script writes the same sentences after a toggle, from the one table the markup used.
+    assert "KILL_COPY[isActive" in _operator_html(kill_switch_active=False)
+
+
+def test_the_kill_switch_is_neutral_when_off_and_red_only_when_engaged():
+    off = BeautifulSoup(_operator_html(kill_switch_active=False), "html.parser")
+    engaged = BeautifulSoup(_operator_html(kill_switch_active=True), "html.parser")
+    assert off.select_one("#kill-indicator-badge .lamp-idle") is not None
+    assert off.select_one("#kill-indicator-badge .lamp-signal") is None
+    assert engaged.select_one("#kill-indicator-badge .lamp-signal") is not None
+    # Amber is the lit route, the decision taken. A switch that is merely off is not one.
+    for soup in (off, engaged):
+        assert soup.select_one("#kill-switch-section .lamp-route, #kill-switch-section .plate-route") is None
+    assert off.select_one(".queue-head .plate") is None
+
+
+def test_an_empty_decision_log_says_so_plainly():
+    soup = BeautifulSoup(_operator_html(kill_switch_active=False), "html.parser")
+    assert soup.find(class_="log-empty").get_text(" ", strip=True).startswith("No decisions logged yet.")
+
+
 def test_a_scrolling_table_wrapper_is_a_containing_block_for_screen_reader_text():
     # The invoice links on the app home carry an absolutely positioned "(opens in a new tab)".
     # Unless the wrapper is positioned, that text sits outside its overflow clip and the page
