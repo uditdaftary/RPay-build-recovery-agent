@@ -266,10 +266,6 @@ fieldset {
   color: var(--settled);
 }
 
-.text-route {
-  color: var(--route);
-}
-
 /* Money, counts and dates: columns of figures must line up. */
 .tabular,
 .num {

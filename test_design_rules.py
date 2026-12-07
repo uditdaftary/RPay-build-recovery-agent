@@ -76,6 +76,17 @@ class TestDesignRules(unittest.TestCase):
         # home.css: the lamp over a locked lever and the Escalate lever's knob.
         self.assertEqual(users, {"components.css", "home.css", "operator.html"})
 
+    def test_amber_is_not_borrowed_by_a_script_written_notice(self):
+        """Amber is the lit route, the decision taken. A rewritten draft and an info toast are
+        notices, so they are neutral or brass; the page scripts must not paint them amber."""
+        results = read(APP / "templates" / "results.html")
+        self.assertNotIn("callout-route", results)
+        self.assertNotIn("text-route", results)
+        self.assertNotIn('"plate-route"', results)
+        self.assertNotIn("var(--route)", read(APP / "templates" / "operator.html"))
+        components = re.sub(r"/\*.*?\*/", "", read(APP / "static" / "css" / "components.css"), flags=re.S)
+        self.assertRegex(components, r"\.toast\.info\s*\{[^}]*border-color:\s*var\(--brass\)")
+
     def test_no_green_in_the_palette(self):
         """Green is not one of the seven hues. The panel itself is a green-tinted neutral
         (low saturation); a success state must not reintroduce a saturated green."""

@@ -637,7 +637,7 @@ details[open] > summary::before {
 }
 
 .toast.info {
-  border-color: var(--route);
+  border-color: var(--brass);
 }
 
 @media (max-width: 480px) {
