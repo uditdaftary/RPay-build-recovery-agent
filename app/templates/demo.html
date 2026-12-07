@@ -148,6 +148,8 @@
   <section id="step-6" class="demo-step panel" data-step="6" aria-labelledby="step-6-title">
     <h2 id="step-6-title" tabindex="-1">Step 6 of 6: calendar against agent</h2>
     <p>A calendar baseline sends the same escalation on a fixed schedule. The agent decides per debtor. Same seeded ledger, {{ comparison.total }} debtors, seed {{ comparison.seed }}, as of {{ comparison.as_of }}. This table always uses the offline stand-in so anyone can reproduce it. A live decision in step 2 does not change it.</p>
+    {# Fixed, not read from the live run: this table is always the stand-in, so its label never changes with step 2. #}
+    {{ result.provenance({'kind': 'offline', 'label': 'Offline stand-in, seed ' ~ comparison.seed}, 'Agent column decided by') }}
 
     <ul class="tally" aria-label="Decisions by strategy">
       <li class="tally__row"><span class="tally__who">Calendar</span>

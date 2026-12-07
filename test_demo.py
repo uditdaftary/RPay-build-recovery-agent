@@ -228,6 +228,17 @@ def test_the_first_paint_is_labelled_offline_and_costs_nothing(monkeypatch):
     assert soup.find(id="demo")["data-live-available"] == "true"
 
 
+def test_step_six_names_its_own_offline_label_even_when_live_is_available(monkeypatch):
+    # The calendar table is always the stand-in at the published seed, so its plate is fixed and
+    # a live answer in step 2 can never relabel it.
+    _install(monkeypatch, FakeModels())
+    soup = BeautifulSoup(TestClient(app).get("/demo").text, "html.parser")
+    label = soup.find(id="step-6").find(class_="provenance")
+    assert label["data-kind"] == "offline"
+    assert "Offline stand-in, seed 42" in label.get_text(" ", strip=True)
+    assert "Live Gemini" not in soup.find(id="step-6").get_text()
+
+
 def test_the_page_says_live_is_off_when_it_is_off():
     soup = BeautifulSoup(TestClient(app).get("/demo").text, "html.parser")
     assert soup.find(id="demo")["data-live-available"] == "false"
