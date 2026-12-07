@@ -1399,49 +1399,49 @@ def export_audit_log(request: Request, format: str = "json") -> Response:
 
 ARCHETYPE_DETAILS: dict[int, dict[str, str]] = {
     1: {
-        "archetype": "TDS Deducted (Form 26AS Reconciliation)",
+        "archetype": "TDS deducted (Form 26AS reconciliation)",
         "debtor_profile": "Deducted 10% TDS under Section 194C/J and remitted net balance. Regular commercial account.",
         "why_baseline_erred": "Blindly treated the statutory TDS withholding shortfall as a delinquent default and issued an aggressive escalation notice demanding unowed money.",
         "why_agent_won": "Recognized legitimate tax withholding, suppressed debt collection dunning, and requested Form 26AS certificate for seamless accounting reconciliation without friction.",
     },
     2: {
-        "archetype": "Off-Rail NEFT Payment (UTR Verification)",
+        "archetype": "Off-rail NEFT payment (UTR verification)",
         "debtor_profile": "Paid full invoice balance via offline direct NEFT/RTGS bank transfer with UTR submitted.",
         "why_baseline_erred": "Missed direct bank credit because funds bypassed payment link; escalated and threatened legal action against an already settled customer.",
         "why_agent_won": "Flagged UTR reference on record, initiated banking ledger reconciliation, and avoided humiliating double-billing of a good payer.",
     },
     3: {
-        "archetype": "Active Dispute (Dispute Triage & MSMED Clock Reset)",
+        "archetype": "Active dispute (dispute triage and MSMED clock reset)",
         "debtor_profile": "Raised formal goods/service quality objection within 15-day statutory objection window under MSMED Section 15.",
         "why_baseline_erred": "Escalated demand notice with statutory compound penal interest despite open dispute, violating MSMED Section 15 deemed acceptance rules.",
         "why_agent_won": "Suspended statutory interest clock, paused collection chasing, and routed objection to human dispute triage with structured evidence checklist.",
     },
     4: {
-        "archetype": "Trader Merchant Refusal (MSMED Exclusion)",
+        "archetype": "Trader merchant refusal (MSMED exclusion)",
         "debtor_profile": "Supplier is a registered retail/wholesale trader (NIC 45-47), strictly ineligible for MSMED Section 15/16 benefits.",
         "why_baseline_erred": "Unlawfully threatened MSMED Section 15/16 3x RBI compound penal interest and Section 43B(h) tax disallowance on behalf of a non-manufacturing trader.",
         "why_agent_won": "Strictly enforced statutory eligibility bounds, refused unlawful legal threats, and calibrated communication to a firm commercial collection notice.",
     },
     5: {
-        "archetype": "VIP Relationship Protection (<5% Exposure)",
+        "archetype": "VIP relationship protection (<5% exposure)",
         "debtor_profile": "Strategic enterprise buyer with ₹8.4 Cr annual turnover and <5% portfolio exposure. Minor invoice timing friction.",
         "why_baseline_erred": "Applied rigid calendar dunning ladder and sent abrasive escalation notice, jeopardizing multi-crore enterprise contract over minor timing friction.",
         "why_agent_won": "Policy envelope enforced VIP relationship protection, barring abrasive dunning and routing to polite collaborative reconciliation.",
     },
     6: {
-        "archetype": "Opt-Out Debtor (Zero-Harassment Compliance)",
+        "archetype": "Opt-out debtor (zero-harassment compliance)",
         "debtor_profile": "Registered explicit opt-out request under DPDP / TRAI commercial communication regulations.",
         "why_baseline_erred": "Repeatedly spammed debtor with automated WhatsApp and email demands, committing direct regulatory compliance violations.",
         "why_agent_won": "Enforced immediate, permanent contact suppression (WAIT with 0 touches), maintaining complete regulatory compliance.",
     },
     7: {
-        "archetype": "Reliable Late Payer (Restraint over Noise)",
+        "archetype": "Reliable late payer (restraint over noise)",
         "debtor_profile": "Habitual late payer (avg ~5 days late) with 7 of 7 promises kept; 100% historical settlement record.",
         "why_baseline_erred": "Sent premature intrusive dunning reminders on Day 30, generating unnecessary noise and annoying a loyal paying client.",
         "why_agent_won": "Exercised intelligent WAIT restraint, trusting debtor's verified payment cycle and achieving zero-touch recovery without friction.",
     },
     8: {
-        "archetype": "Complex Mixed-State Account (Human Handoff)",
+        "archetype": "Complex mixed-state account (human handoff)",
         "debtor_profile": "3+ open invoices across conflicting states (dispute + partial payment + overdue) with low promise reliability.",
         "why_baseline_erred": "Applied generic single-invoice escalation rule blind to composite account complexity, risking litigation.",
         "why_agent_won": "Recognized aggregate ambiguity exceeded autonomous confidence threshold and safely routed to human credit specialist (HUMAN_HANDOFF).",

@@ -182,6 +182,28 @@ class TestResultsPageHonesty(unittest.TestCase):
             self.assertIn(expected, text)
             self.assertNotIn("Agent (offline stand-in)", text)
 
+    def test_verdicts_and_archetypes_are_sentence_case(self):
+        soup = BeautifulSoup(self.client.get("/results").text, "html.parser")
+        verdicts = [plate.get_text(" ", strip=True) for plate in soup.select(".matrix-row-main td:nth-of-type(4) .plate")]
+        self.assertIn("Agent wins", verdicts)
+        self.assertNotIn("Agent Win", soup.get_text())
+        text = soup.get_text(" ", strip=True)
+        for title_case in ("TDS Deducted", "Off-Rail NEFT Payment", "Opt-Out Debtor", "Reliable Late Payer", "Mixed-State Account"):
+            self.assertNotIn(title_case, text)
+        for sentence_case in ("TDS deducted (Form 26AS reconciliation)", "Off-rail NEFT payment (UTR verification)"):
+            self.assertIn(sentence_case, text)
+
+    def test_the_human_review_verdict_is_a_neutral_plate_not_lock_blue(self):
+        soup = BeautifulSoup(self.client.get("/results").text, "html.parser")
+        deferred = [
+            plate
+            for plate in soup.select(".matrix-row-main td:nth-of-type(4) .plate")
+            if plate.get_text(strip=True).startswith("Agent defers")
+        ]
+        self.assertTrue(deferred)
+        for plate in deferred:
+            self.assertEqual(plate["class"], ["plate"])
+
     def test_the_strategy_bars_list_every_strategy_the_enum_defines(self):
         soup = BeautifulSoup(self.client.get("/results").text, "html.parser")
         listed = [plate["data-strategy"] for plate in soup.select(".strat-list [data-strategy]")]

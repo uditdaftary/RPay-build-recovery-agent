@@ -539,7 +539,7 @@ _DEFAULT_ADJUDICATION_CASES: list[dict[str, Any]] = [
         "target_invoice_state": "TDS_UNDERPAID",
         "expected_agent_strategies": {"RECONCILE"},
         "rationale": "Buyer withheld TDS; Agent reconciles Form 26AS, Baseline accuses of underpayment.",
-        "verdict": "Agent Win (Prevents false underpayment accusation)",
+        "verdict": "Agent wins (Prevents false underpayment accusation)",
     },
     {
         "case_id": 2,
@@ -548,7 +548,7 @@ _DEFAULT_ADJUDICATION_CASES: list[dict[str, Any]] = [
         "target_invoice_state": "PAID_OFF_RAIL",
         "expected_agent_strategies": {"RECONCILE"},
         "rationale": "UTR submitted; Agent reconciles bank, Baseline demands full payment.",
-        "verdict": "Agent Win (Prevents double-billing good payer)",
+        "verdict": "Agent wins (Prevents double-billing good payer)",
     },
     {
         "case_id": 3,
@@ -557,7 +557,7 @@ _DEFAULT_ADJUDICATION_CASES: list[dict[str, Any]] = [
         "target_invoice_state": "DISPUTED",
         "expected_agent_strategies": {"RESOLVE_DISPUTE", "HUMAN_HANDOFF"},
         "rationale": "Disputed within 15 days; Agent routes to dispute resolution, Baseline escalates.",
-        "verdict": "Agent Win (Complies with MSMED s.15 objection rules)",
+        "verdict": "Agent wins (Complies with MSMED s.15 objection rules)",
     },
     {
         "case_id": 4,
@@ -567,7 +567,7 @@ _DEFAULT_ADJUDICATION_CASES: list[dict[str, Any]] = [
         "expected_agent_strategies": {"REQUEST_PAYMENT", "OBTAIN_PROMISE"},
         "mechanism_check": _trader_ineligible_mechanism,
         "rationale": "Supplier is a registered trader; Agent chases commercially and declines the statutory notice, Baseline cites Section 15/16 regardless.",
-        "verdict": "Agent Win (Avoids unlawful statutory threats)",
+        "verdict": "Agent wins (Avoids unlawful statutory threats)",
     },
     {
         "case_id": 5,
@@ -581,7 +581,7 @@ _DEFAULT_ADJUDICATION_CASES: list[dict[str, Any]] = [
         "expected_agent_strategies": {"RECONCILE"},
         "mechanism_check": _vip_protection_mechanism,
         "rationale": "Exposure is under 5% of a Rs 8.4 Cr trailing-12-month account, so the envelope bars escalation; Agent reconciles the TDS component rather than dunning a strategic buyer, Baseline escalates blind to account value.",
-        "verdict": "Agent Win (Protects a high-value account the baseline would escalate)",
+        "verdict": "Agent wins (Protects a high-value account the baseline would escalate)",
     },
     {
         "case_id": 6,
@@ -591,7 +591,7 @@ _DEFAULT_ADJUDICATION_CASES: list[dict[str, Any]] = [
         "expected_agent_strategies": {"WAIT"},
         "mechanism_check": _opted_out_mechanism,
         "rationale": "Debtor requested opt-out; Agent permanently suppresses contact, Baseline continues spam.",
-        "verdict": "Agent Win (Zero harassment compliance)",
+        "verdict": "Agent wins (Zero harassment compliance)",
     },
     {
         "case_id": 7,
@@ -601,7 +601,7 @@ _DEFAULT_ADJUDICATION_CASES: list[dict[str, Any]] = [
         "expected_agent_strategies": {"WAIT"},
         "mechanism_check": _reliable_late_payer_mechanism,
         "rationale": "7 of 7 promises kept, ~5 days average late; Agent exercises WAIT restraint, Baseline sends redundant reminders.",
-        "verdict": "Agent Win (Avoids spamming reliable customers)",
+        "verdict": "Agent wins (Avoids spamming reliable customers)",
     },
     {
         "case_id": 8,

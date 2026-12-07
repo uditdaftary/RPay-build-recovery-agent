@@ -121,7 +121,7 @@ def test_offline_figures_equal_what_results_serves(context):
     assert offline["debtors"] == served["portfolio"]["total_debtors"]
     verdicts = [row["verdict"] for row in served["adjudication_matrix"]]
     assert offline["matrix_total"] == len(verdicts)
-    assert offline["matrix_agent_wins"] == sum(v.startswith("Agent Win") for v in verdicts)
+    assert offline["matrix_agent_wins"] == sum(v.startswith("Agent wins") for v in verdicts)
 
 
 def test_the_tally_bars_are_meters_carrying_the_counts(page, context):

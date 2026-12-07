@@ -74,8 +74,20 @@ def load(seed: int, as_of: str | None = None) -> ExperimentResult | None:
             for d in payload["baseline_decisions"]
         ],
         comparative_metrics=payload["comparative_metrics"],
-        adjudication_matrix=payload["adjudication_matrix"],
+        adjudication_matrix=[_current_wording(row) for row in payload["adjudication_matrix"]],
     )
+
+
+def _current_wording(row: dict[str, Any]) -> dict[str, Any]:
+    """A captured matrix row with its verdict in today's sentence case.
+
+    The capture is evidence and is never rewritten, and it predates "Agent wins". The
+    figures are untouched; only the capitalisation of the authored verdict is read through.
+    """
+    verdict = row.get("verdict")
+    if isinstance(verdict, str) and verdict.startswith("Agent Win"):
+        return {**row, "verdict": "Agent wins" + verdict.removeprefix("Agent Win")}
+    return row
 
 
 def _labelled(row: dict[str, Any], run_was_live: bool) -> StrategistDecision:

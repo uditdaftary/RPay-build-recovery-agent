@@ -699,7 +699,7 @@
         {# The action strings read "STRATEGY (channel, amount)": the plate takes the strategy, the rest stays as text. #}
         {% set baseline_parts = (item.baseline_action or '').split(' (', 1) %}
         {% set agent_parts = (item.agent_action or '').split(' (', 1) %}
-        {# "Agent Win (why)": the plate carries the verdict, the reason wraps beneath it. #}
+        {# "Agent wins (why)": the plate carries the verdict, the reason wraps beneath it. #}
         {% set verdict_parts = (item.verdict or '').split(' (', 1) %}
         <!-- Main row: click delegation for the mouse, a real button below for the keyboard -->
         <tr class="matrix-row-main" data-debtor-id="{{ item.debtor_id }}">
@@ -719,13 +719,13 @@
             {% if item.agent_provenance %}<div class="cell-sub" data-provenance="{{ item.agent_provenance.kind }}">{{ item.agent_provenance.label }}</div>{% endif %}
           </td>
           <td>
-            {% if item.verdict and 'Agent Win' in item.verdict %}
+            {% if item.verdict and item.verdict.startswith('Agent wins') %}
               <span class="plate plate-settled">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
                 {{ verdict_parts[0] }}
               </span>
             {% elif item.verdict and ('defer' in item.verdict.lower() or 'human' in item.verdict.lower()) %}
-              <span class="plate plate-lock">{{ verdict_parts[0] }}</span>
+              <span class="plate">{{ verdict_parts[0] }}</span>
             {% else %}
               <span class="plate plate-quiet">{{ item.verdict | default('Evaluated') }}</span>
             {% endif %}
@@ -925,7 +925,7 @@
     const copy = item.drafted_copy_preview;
 
     document.getElementById("modal-debtor-title").innerText = item.debtor_name + ": outreach copy";
-    document.getElementById("modal-debtor-sub").innerText = "Strategy: " + labelOf("strategy", item.agent_strategy) + " (" + (item.case_name || item.archetype) + "), evaluated decision";
+    document.getElementById("modal-debtor-sub").innerText = "Strategy: " + labelOf("strategy", item.agent_strategy) + " (" + (item.archetype || item.case_name) + "), evaluated decision";
     document.getElementById("modal-subject").innerText = copy.subject || "(No Subject - WhatsApp Template)";
     document.getElementById("modal-body").innerText = copy.body || "";
 
