@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import json
 import random
+import re
 from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from enum import StrEnum
@@ -270,9 +271,25 @@ def invoice_collectible_paise(invoice: dict) -> int:
     return balance_paise(invoice)
 
 
-def format_inr(paise: int) -> str:
-    """Render paise as a whole-rupee string: `Rs 12,34,567`. Truncates sub-rupee change."""
-    return f"Rs {paise // 100:,}"
+# The one place money becomes text. Every surface (resolution page, results, decision
+# reasoning, drafted messages, the model prompt) calls this, so no two of them can group
+# digits differently.
+RUPEE_SIGN = "₹"
+# Same grouping with no non-ASCII character, for a caller whose sink cannot carry the rupee
+# sign. Nothing outbound needs it today: email and WhatsApp payloads are UTF-8 JSON.
+ASCII_RUPEE_SIGN = "Rs "
+
+
+def format_inr(paise: int, *, symbol: str = RUPEE_SIGN) -> str:
+    """Render integer paise with Indian digit grouping: `₹12,34,567.00`.
+
+    Pass `symbol=""` where the template already writes the rupee sign itself.
+    """
+    sign = "-" if paise < 0 else ""
+    rupees, remainder = divmod(abs(paise), 100)
+    # Last three digits, then pairs: a comma after every digit that leaves an odd run (>= 3).
+    grouped = re.sub(r"(\d)(?=(\d\d)+\d$)", r"\1,", str(rupees))
+    return f"{sign}{symbol}{grouped}.{remainder:02d}"
 
 
 DEBTOR_NAMES = [
@@ -509,7 +526,7 @@ def summarise(ledger: dict) -> str:
     lines = [
         f"seed {ledger['seed']}  fingerprint {fingerprint(ledger)}  as of {ledger['as_of']}",
         f"{len(merchants)} merchants, {len(debtors)} debtors, {len(invoices)} invoices",
-        f"outstanding: {format_inr(total)}",
+        f"outstanding: {format_inr(total, symbol=ASCII_RUPEE_SIGN)}",
         f"debtors with more than one open invoice: {multi}  (grouping matters)",
         "",
         "invoice states:",

@@ -16,6 +16,7 @@ import argparse
 import json
 import logging
 import re
+import sys
 import tempfile
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
@@ -889,6 +890,9 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
 
 
 def main() -> None:
+    # The report carries the rupee sign. A Windows pipe (verify_all's gate 4) defaults to
+    # cp1252, which cannot encode it, so say UTF-8 rather than crash mid-print.
+    sys.stdout.reconfigure(encoding="utf-8")
     args = parse_args()
     result = run_experiment(
         seed=args.seed,
