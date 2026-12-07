@@ -159,6 +159,13 @@
   margin-bottom: var(--space-7);
 }
 
+/* A section head draws a rule under itself. Where the next block draws its own top edge (a
+   list, a framed table, a note) the two rules stack, so the head gives its own up. */
+.section-head:has(+ .surface-list, + .table-wrap, + .note) {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
 /* A plain sentence set off by a rule on its top edge, never a second box. */
 .note {
   max-width: var(--measure);
@@ -175,13 +182,19 @@
   border-top: 1px solid var(--hairline);
 }
 
+/* Fixed tracks, so the description and the plate start at the same x in every row. An auto
+   track is sized per row, because each row is its own grid. */
 .surface-row {
   display: grid;
-  grid-template-columns: minmax(160px, 1fr) 2fr auto;
+  grid-template-columns: 14rem 1fr 12rem;
   gap: var(--space-5);
   align-items: center;
   padding: var(--space-4) var(--space-2);
   border-bottom: 1px solid var(--hairline);
+}
+
+.surface-row > .plate {
+  justify-self: start;
 }
 
 .surface-row__name {

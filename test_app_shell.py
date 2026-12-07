@@ -303,6 +303,21 @@ def test_a_scrolling_table_wrapper_is_a_containing_block_for_screen_reader_text(
     assert re.search(r"\.table-wrap\s*\{[^}]*position:\s*relative", css)
 
 
+def test_surface_rows_share_fixed_columns_and_a_section_head_draws_no_second_rule():
+    # Each row is its own grid, so an auto track is sized per row and the columns drift. The
+    # alignment itself was measured in a browser (the description starts at one x in every
+    # row at 1280, 1024 and 800px); the sheet is what the suite can hold.
+    from pathlib import Path
+
+    css = (Path(__file__).parent / "app" / "static" / "css" / "app.css").read_text(encoding="utf-8")
+    row = re.search(r"\.surface-row\s*\{([^}]*)\}", css).group(1)
+    assert re.search(r"grid-template-columns:\s*14rem 1fr 12rem", row)
+    assert "auto" not in row
+    assert re.search(r"@media \(max-width: 768px\)\s*\{\s*\.surface-row\s*\{[^}]*grid-template-columns:\s*1fr", css)
+    # The head's rule gives way where the next block draws its own top edge.
+    assert re.search(r"\.section-head:has\(\+ \.surface-list[^)]*\+ \.table-wrap[^)]*\)\s*\{[^}]*border-bottom:\s*0", css)
+
+
 @pytest.mark.parametrize(
     "headers",
     [{"X-Operator-Key": "nav-key"}, {"Authorization": "Bearer nav-key"}],
