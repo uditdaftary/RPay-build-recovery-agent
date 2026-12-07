@@ -244,6 +244,10 @@ class TestOperatorSurface(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertIn("Review-first mode", res.text)
         self.assertIn("Kill Switch", res.text)
+        # The queue's copy says "and", never an ampersand.
+        for copy in ("Channel and language", "Approve and send", "Drafted message and the strategist's reasoning"):
+            self.assertIn(copy, res.text)
+        self.assertNotIn("&amp; ", res.text)
         # Verify message details & reasoning rendered (BUG-022)
         self.assertIn("Dashboard reasoning test preview", res.text)
         self.assertIn("Dashboard Subject Line", res.text)

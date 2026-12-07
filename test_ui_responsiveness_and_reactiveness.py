@@ -8,6 +8,7 @@ Tests:
 """
 
 import pathlib
+import re
 import unittest
 from datetime import timedelta
 from unittest.mock import patch
@@ -197,6 +198,33 @@ class TestUIResponsivenessAndReactiveness(unittest.TestCase):
         self.assertIn("@media (max-width: 768px)", css)
         self.assertIn(".details-box { grid-template-columns: 1fr; }", css)
         self.assertIn("grid-template-columns: repeat(auto-fit, minmax(280px, 1fr))", css)
+
+    def test_each_page_links_its_own_sheet_after_the_shared_ones(self):
+        """A page's rules must come after tokens, base, components and app, or they lose to
+        them: the operator console and the resolution page used to carry a style block that
+        sat after all four, and the linked sheet has to keep that position. Each page also
+        has no style block, and its sheet is served as CSS with the page's own rule in it."""
+        shared = ["/static/css/tokens.css", "/static/css/base.css", "/static/css/components.css", "/static/css/app.css"]
+        token = next(iter(_load_invoices()))
+        pages = (
+            ("/results", "/static/css/results.css", ".results-header"),
+            ("/operator", "/static/css/operator.css", ".op-header"),
+            (f"/r/{token}", "/static/css/resolution.css", ".resolution-container"),
+        )
+        for path, sheet, selector in pages:
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, path)
+            self.assertNotIn("<style", response.text, path)
+            hrefs = [
+                link["href"]
+                for link in BeautifulSoup(response.text, "html.parser").find_all("link", rel="stylesheet")
+                if link["href"].startswith("/static/css/")
+            ]
+            self.assertEqual(hrefs, shared + [sheet], path)
+            served = self.client.get(sheet)
+            self.assertEqual(served.status_code, 200, sheet)
+            self.assertIn("text/css", served.headers["content-type"], sheet)
+            self.assertRegex(served.text, re.escape(selector) + r"\s*\{")
 
     def test_results_matrix_stacks_until_the_table_fits_in_reading_order(self):
         """No sideways scroll below 900px: debtor, calendar action, agent action, verdict.

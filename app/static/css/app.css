@@ -27,7 +27,7 @@
 }
 
 .live-status[data-state="on"] .live-status__lamp {
-  background: var(--route);
+  background: var(--text-strong);
 }
 
 .live-status[data-state="on"] .live-status__text {
@@ -80,8 +80,10 @@
   border-radius: var(--radius-sm);
 }
 
+/* A deferral to a human is the frame holding, so it is lock blue. The tint, not the fill:
+   a 12px marker needs 3:1 against the panel and the fill gives 1.7:1. */
 .timeline-marker.is-review {
-  background: var(--route);
+  background: var(--lock-text);
 }
 
 .timeline-marker.is-sent {
@@ -493,7 +495,7 @@
 }
 
 .table tr.is-demo-debtor td:first-child {
-  box-shadow: inset 3px 0 0 var(--route);
+  box-shadow: inset 3px 0 0 var(--text-strong);
 }
 
 .enter {

@@ -378,6 +378,30 @@ class TestMessageDrafting(unittest.TestCase):
         self.assertNotIn("suspension", msg.body.lower())
         self.assertIn("commercial payment reminder", msg.body.lower())
 
+    def test_outbound_copy_says_and_not_an_ampersand(self):
+        """The results page shows a drafted subject and body as a sample, so the product's
+        "and" rule reaches them. The dispute subject is also sentence case."""
+        for strategy, merchant in ((Strategy.RESOLVE_DISPUTE, self.eligible_merchant), (Strategy.ESCALATE, self.eligible_merchant)):
+            decision = StrategistDecision(
+                debtor_id="DEB-001",
+                debtor_name="Acme Builders",
+                strategy=strategy,
+                channel=Channel.EMAIL,
+                language=Language.EN,
+                tone=Tone.FORMAL,
+                ask_amount_paise=500000_00,
+                reasoning="Outbound copy wording check",
+                confidence=0.95,
+                resolution_url="http://localhost:8000/r/INV-101",
+            )
+            msg = draft_message_for_decision(decision, self.debtor, self.invoices, merchant, as_of=date(2026, 8, 26))
+            self.assertNotIn("&", msg.subject, f"{strategy}: {msg.subject}")
+            self.assertNotIn("&", msg.body, f"{strategy} body")
+            if strategy == Strategy.RESOLVE_DISPUTE:
+                self.assertTrue(msg.subject.startswith("Dispute triage and clarification: invoices INV-101"), msg.subject)
+            else:
+                self.assertIn("Credit and Legal Department", msg.body)
+
 
 if __name__ == "__main__":
     unittest.main()
