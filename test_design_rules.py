@@ -28,6 +28,39 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+TOKEN_COLOUR = re.compile(r"var\(--[a-z0-9-]+\)")
+LENGTH = re.compile(r"-?\d+(?:\.\d+)?(?:px)?")
+TOAST_LIFT = "0 8px 24px rgb(0 0 0 / 0.45)"
+
+
+def box_shadow_values(css: str) -> list[str]:
+    """Every box-shadow value in `css`, vendor-prefixed spellings included."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    found = re.findall(r"(?<!\w)(?:-[a-z]+-)?box-shadow\s*:\s*([^;}]+)", css)
+    return [value.replace("!important", "").strip() for value in found]
+
+
+def is_flat_box_shadow(value: str) -> bool:
+    """Flat by construction: a box-shadow is an edge drawn in a token colour, never a highlight
+    or a shadow. One value, inset, no blur, and either a side rule (one offset, at least 2px,
+    no spread) or a ring (no offset, a spread). A 1px offset is the bevel's highlight, whichever
+    way it points, so it fails. The toast's lift is the one outer shadow in the system."""
+    if value in ("none", TOAST_LIFT):
+        return True
+    parts = value.split()
+    if "," in value or len(parts) not in (5, 6) or parts[0] != "inset" or not TOKEN_COLOUR.fullmatch(parts[-1]):
+        return False
+    if not all(LENGTH.fullmatch(part) for part in parts[1:-1]):
+        return False
+    x, y, blur, *spread = (float(part.removesuffix("px")) for part in parts[1:-1])
+    offsets = [offset for offset in (x, y) if offset != 0]
+    if blur != 0:
+        return False
+    if not spread or spread[0] == 0:
+        return len(offsets) == 1 and abs(offsets[0]) >= 2
+    return not offsets and spread[0] > 0
+
+
 class TestDesignRules(unittest.TestCase):
     def test_every_custom_property_in_use_is_defined(self):
         defined = set()
@@ -54,19 +87,47 @@ class TestDesignRules(unittest.TestCase):
                 self.assertIsNone(re.search(pattern, text), f"{path.name} has a {name}")
 
     def test_no_surface_imitates_a_bevel_or_casts_a_shadow(self):
-        """The design direction: flat by construction, one shadow in the system (the toast), and no bevel,
-        because the cabin footage carries the material. A box-shadow is allowed only as an inset
-        rule drawn in a token colour (an edge on one side) or as the toast's lift."""
-        toast_lift = "0 8px 24px rgb(0 0 0 / 0.45)"
+        """The design direction: flat by construction, one shadow in the system (the toast), and no
+        bevel, because the cabin footage carries the material. See `is_flat_box_shadow`."""
         for path in STYLES + TEMPLATES:
-            text = re.sub(r"/\*.*?\*/", "", read(path), flags=re.S)
-            for value in re.findall(r"(?<![-\w])box-shadow\s*:\s*([^;}]+)", text):
-                value = value.strip()
-                is_token_rule = value.startswith("inset") and "var(--" in value and "rgb(" not in value
+            for value in box_shadow_values(read(path)):
                 self.assertTrue(
-                    value in ("none", toast_lift) or is_token_rule,
+                    is_flat_box_shadow(value),
                     f"{path.name} has a box-shadow that is not an edge rule or the toast lift: {value}",
                 )
+
+    def test_the_box_shadow_guard_rejects_what_it_exists_to_ban(self):
+        allowed = [
+            "none",
+            TOAST_LIFT,
+            "inset 3px 0 0 var(--text-strong)",  # the demo row's side rule
+            "inset 0 0 0 1px var(--signal)",  # the engaged kill switch's ring
+            "inset 0 -2px 0 var(--lock)",  # an underline-weight rule on the bottom edge
+        ]
+        banned = {
+            "the original bevel": "inset 0 1px 0 rgb(255 255 255 / 0.22)",
+            "the bevel in a token colour": "inset 0 1px 0 var(--text-strong)",
+            "the bevel on the bottom": "inset 0 -1px 0 var(--text-strong)",
+            "a 1px side highlight": "inset 1px 0 0 var(--text-strong)",
+            "an inner glow": "inset 0 0 12px var(--route)",
+            "a glow with a spread": "inset 0 0 8px 2px var(--route)",
+            "a comma list": "inset 0 1px 0 var(--text-strong), 0 4px 12px #000",
+            "a token inset then an rgba drop": "inset 3px 0 0 var(--x), 0 4px 12px rgba(0,0,0,.4)",
+            "rgba": "inset 3px 0 0 rgba(0,0,0,.4)",
+            "a hex colour": "inset 3px 0 0 #fff",
+            "an outer drop shadow": "0 4px 12px var(--text)",
+            "a lift that is not the toast's": "0 8px 24px var(--text)",
+            "an offset and a spread": "inset 3px 0 0 3px var(--x)",
+            "a diagonal offset": "inset 2px 2px 0 var(--x)",
+            "no edge at all": "inset 0 0 0 0 var(--x)",
+        }
+        for value in allowed:
+            self.assertTrue(is_flat_box_shadow(value), f"rejects a legitimate edge rule: {value}")
+        for name, value in banned.items():
+            self.assertFalse(is_flat_box_shadow(value), f"allows {name}: {value}")
+        # The prefixed spelling and a trailing !important are read, not skipped.
+        css = "a { -webkit-box-shadow: inset 0 1px 0 var(--x) !important; box-shadow: none } /* box-shadow: 1px */"
+        self.assertEqual(box_shadow_values(css), ["inset 0 1px 0 var(--x)", "none"])
 
     def test_copy_says_and_not_an_ampersand(self):
         """The product writes "and" ("Approve and send"). An ampersand in a template or a page
