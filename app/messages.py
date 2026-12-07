@@ -218,7 +218,7 @@ def draft_message_for_decision(
                 f"Dhanyawad,\n{merchant_name}"
             )
         else:
-            subject = f"Dispute Triage & Clarification: Invoices {invoice_ids} - {merchant_name}"
+            subject = f"Dispute triage and clarification: invoices {invoice_ids} - {merchant_name}"
             body = (
                 f"Dear {debtor_name},\n\n"
                 f"We acknowledge your objection regarding invoice(s) {invoice_ids}. Automated recovery has been "
@@ -261,7 +261,7 @@ def draft_message_for_decision(
                     f"accrues on delayed sums, currently amounting to {interest_disp}.\n\n"
                     f"Statutory Tax Note: {stat_eval.compliant_notice_copy}\n\n"
                     f"Please settle the outstanding balance via the secure portal:{link_line}\n\n"
-                    f"Sincerely,\nCredit & Legal Department, {merchant_name}"
+                    f"Sincerely,\nCredit and Legal Department, {merchant_name}"
                 )
         else:
             # Refusal path: Supplier is ineligible trader or invoice not eligible
