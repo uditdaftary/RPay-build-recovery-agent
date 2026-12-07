@@ -103,6 +103,9 @@ def test_replayed_run_rebuilds_its_action_strings_and_keeps_everything_else() ->
             # Same strategy and channel as captured: only the money token was rewritten.
             assert money.sub("<amount>", row[key]) == money.sub("<amount>", saved[key])
         untouched = {k: v for k, v in saved.items() if not k.endswith("_action")}
+        # The one other read-through: the capture says "Agent Win", the page says "Agent wins"
+        # (see replay._current_wording). The reason after it is the capture's own.
+        untouched["verdict"] = untouched["verdict"].replace("Agent Win", "Agent wins", 1)
         assert {k: v for k, v in row.items() if not k.endswith("_action")} == untouched
 
     # Model-written text is never rewritten.
