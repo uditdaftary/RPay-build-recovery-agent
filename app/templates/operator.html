@@ -595,7 +595,7 @@
       const newState = !killSwitchState;
       killSwitchBtn.disabled = true;
       const btnText = killSwitchBtn.querySelector(".btn-text");
-      if (btnText) btnText.textContent = "Updating status...";
+      if (btnText) btnText.textContent = "Updating";
 
       try {
         const res = await fetch("/api/operator/kill-switch", {
@@ -688,7 +688,7 @@
         if (row) {
           removeRowWithFocusManagement(row);
         }
-        showToast("Action approved & dispatched for " + debtorId, "success");
+        showToast("Action approved and dispatched for " + debtorId, "success");
       } else {
         showToast("Approval failed: " + (data.error || "unknown error"), "error");
         if (btn) btn.disabled = false;
@@ -803,7 +803,7 @@
       if (btnConfirmReject) {
         btnConfirmReject.disabled = true;
         const btnText = btnConfirmReject.querySelector("span");
-        if (btnText) btnText.textContent = "Rejecting...";
+        if (btnText) btnText.textContent = "Rejecting";
       }
 
       try {
@@ -848,7 +848,7 @@
         const label = btn.querySelector("span");
         if (label) {
           const original = label.textContent;
-          label.textContent = "Copied!";
+          label.textContent = "Copied";
           setTimeout(() => label.textContent = original, 1800);
         }
         showToast("Drafted message body copied to clipboard", "success");

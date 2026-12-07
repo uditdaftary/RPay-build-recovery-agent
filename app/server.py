@@ -1183,6 +1183,8 @@ def raise_dispute(body: DisputeRequest) -> JSONResponse:
             "ok": True,
             "category": category.value,
             "evidence_required": evidence,
+            # What the page shows: the same list in sentence case (see `evidence_label`).
+            "evidence_display": evidence_label(evidence),
             "statutory_clock_suspended": statutory_clock_suspended,
         }
     )
@@ -1845,8 +1847,38 @@ def sentence_case(text: object) -> str:
     return value[:1].upper() + value[1:]
 
 
+def evidence_label(text: object) -> str:
+    """A dispute's evidence checklist in sentence case, each "/" item on its own.
+
+    `DISPUTE_EVIDENCE_MAP` is stored on the invoice, returned by the API and pinned by tests,
+    so its strings are left as they are and the page maps them when it shows them. Acronyms
+    (LR, PO, GSTR-2B, NEFT-RTGS) and form names ("Form 26AS") keep their capitals.
+    """
+    items = str(text or "").replace(" & ", " and ").split(" / ")
+    return " / ".join(_sentence_case_item(item) for item in items)
+
+
+def _sentence_case_item(item: str) -> str:
+    words = item.split(" ")
+    shown = []
+    for position, word in enumerate(words):
+        core = word.strip("()")
+        is_acronym = re.fullmatch(r"[A-Z0-9-]{2,}", core) is not None
+        names_a_form = (
+            core == "Form" and position + 1 < len(words) and any(ch.isdigit() for ch in words[position + 1])
+        )
+        if is_acronym or names_a_form:
+            shown.append(word)
+        elif position == 0:
+            shown.append(word[:1].upper() + word[1:].lower())
+        else:
+            shown.append(word.lower())
+    return " ".join(shown)
+
+
 templates.env.filters["plain_enums"] = plain_enums
 templates.env.filters["sentence_case"] = sentence_case
+templates.env.filters["evidence_label"] = evidence_label
 
 
 # ---------------------------------------------------------------------------

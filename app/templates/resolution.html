@@ -304,7 +304,7 @@
     {% if invoice.status == 'DISPUTED' %}
     <div class="callout objection-note" id="objection-note" role="status">
       <p><strong>Objection on record.</strong>{% if invoice.dispute_category %} Category: {{ LABELS.dispute.get(invoice.dispute_category, invoice.dispute_category) }}.{% endif %}</p>
-      <p>Payment and promise are closed while it is open.{% if invoice.evidence_required %} Documents asked for: {{ invoice.evidence_required }}{% endif %}</p>
+      <p>Payment and promise are closed while it is open.{% if invoice.evidence_required %} Documents asked for: {{ invoice.evidence_required | evidence_label }}{% endif %}</p>
     </div>
     {% endif %}
     </div>
@@ -602,11 +602,11 @@
     let redrawn = false;
     try {
       const res = await postJSON("/api/dispute", { token: TOKEN, reason: reason });
-      const statNote = res.statutory_clock_suspended
-        ? " • MSMED statutory interest clock paused pending resolution."
-        : " • Objection logged past the 15-day deemed acceptance window.";
-      const msg = "Objection raised [" + (DISPUTE_LABELS[res.category] || res.category) + "]" + statNote
-        + "\nRequired documentation: " + res.evidence_required;
+      const clock = res.statutory_clock_suspended
+        ? "The MSMED statutory interest clock is paused while it is open."
+        : "It was logged after the 15-day deemed acceptance window.";
+      const msg = "Objection recorded. Category: " + (DISPUTE_LABELS[res.category] || res.category) + ". "
+        + clock + " Documents asked for: " + res.evidence_display + ".";
       // The reason is on record now, and a reload shows an empty field.
       disputeTextarea.value = "";
       charCounter.textContent = "0 / {{ dispute_reason_max }}";

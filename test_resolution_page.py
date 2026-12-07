@@ -399,3 +399,47 @@ def test_a_part_the_redraw_cannot_find_logs_and_reloads_instead_of_being_skipped
     assert "console.error(" in succeeded and "location.reload();" in succeeded
     assert succeeded.index("console.error(") < succeeded.index("location.reload();")
     assert "Reload the page to see its current state" not in script
+
+
+# ------------------------------------------------------- copy the script and the engine write
+
+
+def test_the_evidence_checklist_is_shown_in_sentence_case_with_acronyms_kept():
+    expected = {
+        "GOODS_SERVICES": "Inspection report / Lorry receipt (LR) copy / Damage photos",
+        "INVOICE_MISMATCH": "Purchase order (PO) rate copy / Pricing agreement sheet",
+        "DUPLICATE": "Original settled invoice reference / Bank payment voucher",
+        "TAX_GST": "GSTR-2B mismatch certificate / Form 26AS TDS credit entry",
+        "ALREADY_PAID": "Bank statement copy / NEFT-RTGS UTR transaction voucher",
+        "WRONG_RECIPIENT": "GSTIN certificate / Company entity verification document",
+        "CONTRACTUAL": "Service level agreement (SLA) clause / Milestone sign-off certificate",
+        "UNKNOWN": "Detailed written explanation and supporting invoices",
+    }
+    assert {c.value for c in server.DISPUTE_EVIDENCE_MAP} == set(expected), "a category has no expectation"
+    for category, text in server.DISPUTE_EVIDENCE_MAP.items():
+        assert server.evidence_label(text) == expected[category.value]
+    assert server.evidence_label(None) == ""
+
+
+def test_an_objection_shows_the_checklist_in_sentence_case_on_the_page_and_in_the_reply(client):
+    token = _chaseable_tokens()[0]
+    reason = "Short delivered against the PO, 40 units billed and 32 received."
+    reply = client.post("/api/dispute", json={"token": token, "reason": reason}).json()
+    # The API keeps the stored string; the page maps it where it is shown.
+    assert reply["evidence_required"].startswith("Inspection Report / Lorry Receipt")
+    assert reply["evidence_display"] == "Inspection report / Lorry receipt (LR) copy / Damage photos"
+    note = _page(client, token).find(id="objection-note").get_text(" ", strip=True)
+    assert "Documents asked for: Inspection report / Lorry receipt (LR) copy / Damage photos" in note
+    assert "Lorry Receipt" not in note
+
+
+def test_script_written_copy_follows_the_same_rules_as_the_server_copy(client):
+    script = client.get(f"/r/{demo_tokens()[0]}").text
+    assert "res.evidence_display" in script and "res.evidence_required" not in script
+    for banned in ("•", "Initiating", "secure checkout", "...", '"[" +', '+ "]"', "Required documentation"):
+        assert banned not in script, banned
+    assert "Opening checkout" in script
+    assert "Objection recorded. Category: " in script
+    operator = client.get("/operator").text
+    for banned in ("Updating status...", "Rejecting...", "approved & dispatched", "Copied!"):
+        assert banned not in operator, banned
