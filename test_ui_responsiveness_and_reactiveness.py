@@ -198,10 +198,10 @@ class TestUIResponsivenessAndReactiveness(unittest.TestCase):
         self.assertIn(".details-box { grid-template-columns: 1fr; }", css)
         self.assertIn("grid-template-columns: repeat(auto-fit, minmax(280px, 1fr))", css)
 
-    def test_results_matrix_stacks_under_640px_in_reading_order(self):
-        """No sideways scroll on a phone: debtor, calendar action, agent action, verdict.
+    def test_results_matrix_stacks_until_the_table_fits_in_reading_order(self):
+        """No sideways scroll below 900px: debtor, calendar action, agent action, verdict.
 
-        The width itself was measured in a browser at 390px; what the suite can hold is the
+        The widths were measured in a browser from 390px to 1440px; what the suite can hold is the
         order of the cells (the stack follows the DOM) and the rules that stack them.
         """
         soup = BeautifulSoup(self.client.get("/results").text, "html.parser")
@@ -213,7 +213,7 @@ class TestUIResponsivenessAndReactiveness(unittest.TestCase):
             )
             self.assertTrue(cells[0].select_one(".cell-name"))
         css = self.client.get("/static/css/results.css").text
-        stacked = css[css.index("@media (max-width: 639px)"):]
+        stacked = css[css.index("@media (max-width: 899px)"):]
         self.assertRegex(stacked, r"\.matrix-row-main\s*\{[^}]*display:\s*block")
         self.assertRegex(stacked, r"\.matrix-row-main > td\s*\{[^}]*display:\s*block")
         self.assertIn("content: attr(data-label)", stacked)

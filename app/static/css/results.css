@@ -469,10 +469,12 @@
   .details-box { grid-template-columns: 1fr; }
 }
 
-/* Under 640px each case is a stacked block (debtor, calendar action, agent action, verdict,
-   then the drill-down) and the table never scrolls sideways. The DOM is unchanged; only
-   display differs, and the label above each value comes from its data-label. */
-@media (max-width: 639px) {
+/* Below 900px each case is a stacked block (debtor, calendar action, agent action, verdict,
+   then the drill-down) and the table never scrolls sideways. The table needs about 735px and
+   the wrapper has the viewport less 98px, so it stops fitting near 830px; 900px leaves the
+   table some room for longer figures. The DOM is unchanged; only display differs, and the
+   label above each value comes from its data-label. */
+@media (max-width: 899px) {
   .matrix-table,
   .matrix-table tbody {
     display: block;
