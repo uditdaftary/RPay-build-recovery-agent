@@ -227,7 +227,7 @@
             {% elif item.verdict and ('defer' in item.verdict.lower() or 'human' in item.verdict.lower()) %}
               <span class="plate">{{ verdict_parts[0] }}</span>
             {% else %}
-              <span class="plate plate-quiet">{{ item.verdict | default('Evaluated') }}</span>
+              <span class="plate plate-quiet">{{ verdict_parts[0] or 'Evaluated' }}</span>
             {% endif %}
             {% if verdict_parts | length > 1 %}<div class="cell-sub">{{ verdict_parts[1].rstrip(')') | sentence_case }}</div>{% endif %}
           </td>

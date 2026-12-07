@@ -233,6 +233,17 @@ class TestResultsPageHonesty(unittest.TestCase):
         for sentence_case in ("TDS deducted (Form 26AS reconciliation)", "Off-rail NEFT payment (UTR verification)"):
             self.assertIn(sentence_case, text)
 
+    def test_a_case_that_does_not_reproduce_shows_its_reason_once(self):
+        data = deepcopy(server.get_results_data(seed=42))
+        data["adjudication_matrix"][0]["verdict"] = "N/A (case does not reproduce at this seed)"
+        data["adjudication_matrix"][1]["verdict"] = None
+        with patch.object(server, "get_results_data", return_value=data):
+            soup = BeautifulSoup(self.client.get("/results").text, "html.parser")
+        cells = [row.select("td")[3] for row in soup.select(".matrix-row-main")[:2]]
+        self.assertEqual(cells[0].select_one(".plate").get_text(strip=True), "N/A")
+        self.assertEqual(cells[0].get_text(" ", strip=True).count("does not reproduce"), 1)
+        self.assertEqual(cells[1].select_one(".plate").get_text(strip=True), "Evaluated")
+
     def test_the_human_review_verdict_is_a_neutral_plate_not_lock_blue(self):
         soup = BeautifulSoup(self.client.get("/results").text, "html.parser")
         deferred = [
