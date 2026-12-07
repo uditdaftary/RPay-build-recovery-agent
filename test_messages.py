@@ -2,6 +2,7 @@ import unittest
 from datetime import date
 
 from app.envelope import Channel, Language, Strategy, Tone
+from app.ledger import format_inr
 from app.messages import draft_message_for_decision, validate_and_sanitize_copy
 from app.statute import calculate_section_16_interest, compute_statutory_dates
 from app.strategist import StrategistDecision
@@ -122,7 +123,7 @@ class TestMessageDrafting(unittest.TestCase):
         self.assertTrue(msg.is_statutory)
         _, statutory_due, _ = compute_statutory_dates(date(2026, 5, 25), written_agreement=True)
         interest_res = calculate_section_16_interest(500000_00, statutory_due, as_of)
-        total_disp = f"Rs {interest_res.total_payable_paise // 100:,}"
+        total_disp = format_inr(interest_res.total_payable_paise)
         self.assertIn(f"total payable amount {total_disp}", msg.body)
 
     def test_null_contractual_due_date_does_not_crash(self):
@@ -183,8 +184,8 @@ class TestMessageDrafting(unittest.TestCase):
             resolution_url="",
         )
         msg = draft_message_for_decision(decision, self.debtor, self.invoices, self.eligible_merchant, as_of=date(2026, 8, 26))
-        self.assertIn("Collectible Balance: Rs 0", msg.body)
-        self.assertNotIn("Rs 500,000", msg.body)
+        self.assertIn("Collectible Balance: ₹0.00", msg.body)
+        self.assertNotIn("5,00,000", msg.body)
 
     def test_case_insensitive_trader_and_medium_refusal(self):
         medium_merchant = {

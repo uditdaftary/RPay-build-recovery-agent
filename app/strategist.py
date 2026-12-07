@@ -116,11 +116,6 @@ Core rules and principles:
 """
 
 
-# One formatter for the whole codebase, in app/ledger.py; this module's call sites keep
-# their existing name rather than being rewritten one by one.
-_format_inr = format_inr
-
-
 def _oldest(invoices: list[dict[str, Any]]) -> dict[str, Any] | None:
     return max(invoices, key=lambda inv: inv.get("days_overdue", 0), default=None)
 
@@ -320,14 +315,14 @@ def decide_for_debtor(
         "debtor_id": debtor_id,
         "name": debtor_name,
         "relationship_since": debtor.get("relationship_since"),
-        "trailing_12m_value": _format_inr(debtor.get("trailing_12m_value_paise", 0)),
+        "trailing_12m_value": format_inr(debtor.get("trailing_12m_value_paise", 0)),
         "preferred_channel": debtor.get("preferred_channel", "email"),
         "language": debtor.get("language", "en"),
         "promises_kept": f"{debtor.get('promises_kept', 0)} of {debtor.get('promises_made', 0)}",
         "prior_disputes": debtor.get("prior_disputes", 0),
         "avg_days_late": debtor.get("avg_days_late", 0),
         "open_invoices_count": len(invoices),
-        "total_collectible": _format_inr(collectible_paise),
+        "total_collectible": format_inr(collectible_paise),
         # Both units, explicitly. `ask_amount_paise` is bounded above by this and below by
         # `min_ask_paise`, and stating one bound in rupees and the other in paise invited a
         # 100x error the clamp then had to rewrite as a decision nobody made.
@@ -337,11 +332,11 @@ def decide_for_debtor(
     invoice_summaries = [
         {
             "invoice_id": inv["invoice_id"],
-            "amount": _format_inr(inv["amount_paise"]),
+            "amount": format_inr(inv["amount_paise"]),
             "state": inv.get("state", "OVERDUE"),
             "days_overdue": inv.get("days_overdue", 0),
             "due_date": inv.get("contractual_due_date"),
-            "tds_deducted": _format_inr(inv.get("tds_deducted_paise", 0)) if inv.get("tds_deducted_paise") else None,
+            "tds_deducted": format_inr(inv.get("tds_deducted_paise", 0)) if inv.get("tds_deducted_paise") else None,
             "off_rail_reference": inv.get("off_rail_reference"),
             "dispute_reason": inv.get("dispute_reason"),
         }
@@ -368,23 +363,25 @@ def decide_for_debtor(
         "excluded_strategies": {s.value: r for s, r in envelope.excluded_reasons.items()},
         "max_concession_pct": envelope.max_concession_pct,
         "min_ask_paise": min_ask_paise,
-        "min_ask_readable": _format_inr(min_ask_paise),
+        "min_ask_readable": format_inr(min_ask_paise),
         "max_ask_paise": collectible_paise,
     }
 
+    # ensure_ascii=False: the default would send the rupee sign as a six-character escape,
+    # which the model can copy verbatim into reasoning shown to operators and visitors.
     user_prompt = f"""Evaluate debtor for recovery action as of {as_of_date}:
 
 DEBTOR PROFILE:
-{json.dumps(debtor_context, indent=2)}
+{json.dumps(debtor_context, indent=2, ensure_ascii=False)}
 
 OPEN INVOICES ({len(invoices)}):
-{json.dumps(invoice_summaries, indent=2)}
+{json.dumps(invoice_summaries, indent=2, ensure_ascii=False)}
 
 MERCHANT / SUPPLIER:
-{json.dumps(merchant_summary, indent=2)}
+{json.dumps(merchant_summary, indent=2, ensure_ascii=False)}
 
 HARD POLICY ENVELOPE (STRICT BOUNDARIES):
-{json.dumps(envelope_summary, indent=2)}
+{json.dumps(envelope_summary, indent=2, ensure_ascii=False)}
 
 Return your structured decision according to the schema. Ensure strategy is one of: {envelope_summary['permitted_strategies']}.
 """
@@ -499,9 +496,9 @@ Return your structured decision according to the schema. Ensure strategy is one 
                 max_concession_pct=envelope.max_concession_pct,
             )
             decision.reasoning = (
-                f"Policy envelope clamped an ask of Rs {requested // 100:,} into the "
-                f"pre-authorised band Rs {min_ask_paise // 100:,} to "
-                f"Rs {collectible_paise // 100:,}. " + decision.reasoning
+                f"Policy envelope clamped an ask of {format_inr(requested)} into the "
+                f"pre-authorised band {format_inr(min_ask_paise)} to "
+                f"{format_inr(collectible_paise)}. " + decision.reasoning
             )
             decision.ask_amount_paise = bounded
             decision.review_required = True
@@ -516,7 +513,7 @@ Return your structured decision according to the schema. Ensure strategy is one 
             attempted_ask_paise=decision.ask_amount_paise,
         )
         decision.reasoning = (
-            f"Policy envelope dropped an ask of Rs {decision.ask_amount_paise // 100:,} from a "
+            f"Policy envelope dropped an ask of {format_inr(decision.ask_amount_paise)} from a "
             f"{decision.strategy.value} decision, which asks for no money. " + decision.reasoning
         )
         decision.ask_amount_paise = 0

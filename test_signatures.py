@@ -127,13 +127,14 @@ def test_amount_validation() -> None:
 
 
 def test_inr_formatting() -> None:
-    from app.server import format_inr
+    from app.ledger import format_inr
 
-    assert format_inr(100) == "1.00"
-    assert format_inr(99) == "0.99"
-    assert format_inr(380000_00) == "3,80,000.00"
-    assert format_inr(47500_00) == "47,500.00"
-    assert format_inr(12345678_90) == "1,23,45,678.90"
+    # The resolution page writes the rupee sign itself, so it asks for the bare figure.
+    assert format_inr(100, symbol="") == "1.00"
+    assert format_inr(99, symbol="") == "0.99"
+    assert format_inr(380000_00, symbol="") == "3,80,000.00"
+    assert format_inr(47500_00, symbol="") == "47,500.00"
+    assert format_inr(12345678_90, symbol="") == "1,23,45,678.90"
     print("ok  indian digit grouping")
 
 
