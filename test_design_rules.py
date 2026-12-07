@@ -81,15 +81,25 @@ class TestDesignRules(unittest.TestCase):
         for path in TEMPLATES + SCRIPTS:
             self.assertIsNone(attribute.search(read(path)), f"{path.name} has an inline style")
 
+    def test_no_template_carries_a_style_block(self):
+        """A page's rules live in app/static/css, linked from its head, so a rule is reviewed,
+        overridden and tokenised in one place. The operator console and the debtor's page each
+        had a page-level block until they moved to operator.css and resolution.css."""
+        for path in TEMPLATES:
+            self.assertIsNone(re.search(r"<style", read(path)), f"{path.name} has a style block")
+        for page, sheet in (("operator.html", "operator.css"), ("resolution.html", "resolution.css")):
+            self.assertIn(f'href="/static/css/{sheet}"', read(APP / "templates" / page))
+            self.assertIn(".", read(APP / "static" / "css" / sheet))
+
     def test_signal_red_stays_with_escalate_and_the_locked_state(self):
         """Signal red marks ESCALATE and locked levers only (see tokens.css)."""
         users = {
             path.name for path in STYLES + TEMPLATES if "var(--signal" in read(path)
         }
         # components.css: the Escalate plate, the lock button, the locked plate.
-        # operator.html: the engaged kill switch.
+        # operator.css: the engaged kill switch.
         # home.css: the lamp over a locked lever and the Escalate lever's knob.
-        self.assertEqual(users, {"components.css", "home.css", "operator.html"})
+        self.assertEqual(users, {"components.css", "home.css", "operator.css"})
 
     def test_amber_is_not_borrowed_by_a_script_written_notice(self):
         """Amber is the lit route, the decision taken. A rewritten draft and an info toast are

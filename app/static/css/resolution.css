@@ -1,0 +1,233 @@
+/* Debtor resolution surface: one narrow column, three doors. */
+.resolution-container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 580px;
+  margin: var(--space-3) auto var(--space-7);
+}
+
+/* Invoice header */
+.invoice-head {
+  text-align: center;
+}
+
+.supplier-name {
+  margin-bottom: var(--space-2);
+  font-size: clamp(var(--step-2), 3.5vw, var(--step-3));
+}
+
+.invoice-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.amount-label {
+  margin-bottom: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.amount-plate {
+  margin-bottom: var(--space-4);
+}
+
+/* Lifecycle as a track: stations on a line, the lit stretch in amber. */
+.timeline {
+  display: flex;
+  margin-top: var(--space-5);
+  padding: var(--space-4) var(--space-3) var(--space-3);
+  list-style: none;
+  background: var(--ground-deep);
+  border-radius: var(--radius);
+  font-size: var(--step-dense);
+}
+
+.timeline-step {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.timeline-step.completed {
+  color: var(--text);
+}
+
+.timeline-step.active {
+  color: var(--text-strong);
+  font-weight: var(--weight-strong);
+}
+
+.timeline-dot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-bottom: var(--space-2);
+  background: var(--ground-deep);
+  border: 2px solid var(--edge);
+  border-radius: var(--radius-sm);
+}
+
+.timeline-step.completed .timeline-dot {
+  background: var(--route);
+  border-color: var(--route);
+  color: var(--on-route);
+}
+
+.timeline-step.active .timeline-dot {
+  border-color: var(--route);
+}
+
+.timeline-check {
+  width: 11px;
+  height: 11px;
+}
+
+.timeline-inner-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--route);
+}
+
+.timeline-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--edge);
+}
+
+.timeline-step.completed:not(:last-child)::after {
+  background: var(--route);
+}
+
+/* Doors */
+.door-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.door-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.door-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+}
+
+.door h2 {
+  font-size: var(--step-1);
+}
+
+.door > p {
+  margin-bottom: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+  line-height: var(--leading-dense);
+}
+
+.action-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.door .btn {
+  width: 100%;
+}
+
+/* A shut door keeps its place and its button, flat and disabled, and says why in the
+   paragraph where its description would be. */
+.door--closed .door-icon,
+.door--closed h2 {
+  color: var(--text-muted);
+}
+
+/* Three class-level selectors: the global form rule is input:not():not(), which is as
+   specific as two and would otherwise keep the field looking live. */
+.door--closed .field input:disabled,
+.door--closed .field textarea:disabled {
+  color: var(--text-muted);
+  background: transparent;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.door > p.door-reason {
+  color: var(--text);
+}
+
+.objection-note {
+  margin-top: var(--space-5);
+  text-align: left;
+  font-size: var(--step-dense);
+  line-height: var(--leading-dense);
+}
+
+.objection-note p + p {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+}
+
+.compliance-note {
+  padding: 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--step-label);
+  line-height: var(--leading-dense);
+  text-align: center;
+}
+
+/* Header strip. The shared nav bar, with the one line a debtor needs in place of the links. */
+.strip-note {
+  max-width: none;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--step-label);
+}
+
+.strip-link {
+  font-size: var(--step-dense);
+}
+
+@media (max-width: 768px) {
+  .strip-note {
+    order: 3;
+    width: 100%;
+    padding-bottom: var(--space-2);
+  }
+}
+
+@media (max-width: 480px) {
+  .door-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
