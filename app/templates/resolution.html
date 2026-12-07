@@ -501,6 +501,9 @@
   }
 
   document.getElementById("pay").addEventListener("click", async () => {
+    // A scripted or double click reaches a disabled button's listener too; the guard, not the
+    // disabled attribute, is what keeps a second order from being created.
+    if (payGuard.inFlight || payGuard.confirmed) return;
     const button = document.getElementById("pay");
     const btnTextEl = button.querySelector('#pay-btn-text');
     const originalText = btnTextEl ? btnTextEl.textContent : button.textContent;
@@ -529,9 +532,12 @@
           },
         },
         handler: async (response) => {
-          // The checkout has taken the payment. Whatever verify answers, Pay does not reopen by
-          // a redraw: the webhook, not this page, settles the invoice.
+          // The checkout has taken the payment, so Pay is shut for the life of the page whatever
+          // verify answers, and nothing below this handler reopens it: the webhook, not this page,
+          // settles the invoice. A retry that succeeds after payment.failed lands here too.
           payGuard.confirmed = true;
+          button.disabled = true;
+          if (btnTextEl) { btnTextEl.textContent = "Payment received"; } else { button.textContent = "Payment received"; }
           try {
             await postJSON("/api/verify-payment", {
               razorpay_order_id: response.razorpay_order_id,
@@ -539,16 +545,15 @@
               razorpay_signature: response.razorpay_signature,
             });
             show("pay-status", "Payment received. Thank you.", true);
-            if (btnTextEl) { btnTextEl.textContent = "Payment received"; } else { button.textContent = "Payment received"; }
           } catch (err) {
             show("pay-status", "Payment went through but we could not confirm it here. Our team will reconcile it.", false);
-            if (btnTextEl) { btnTextEl.textContent = originalText; } else { button.textContent = originalText; }
-            button.disabled = false;
           }
         },
       });
 
       checkout.on("payment.failed", (response) => {
+        // A failed attempt after a confirmed payment must not reopen Pay or overwrite its status.
+        if (payGuard.confirmed) return;
         payGuard.inFlight = false;
         button.disabled = false;
         if (btnTextEl) { btnTextEl.textContent = originalText; } else { button.textContent = originalText; }

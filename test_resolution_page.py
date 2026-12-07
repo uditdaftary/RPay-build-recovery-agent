@@ -388,6 +388,29 @@ def test_a_redraw_may_only_disable_pay_while_an_order_is_in_flight_or_a_payment_
     assert "if (payGuard.confirmed) return;" in script.split("ondismiss: () => {")[1].split("},")[0]
 
 
+def test_a_confirmed_payment_shuts_pay_for_the_life_of_the_page(client):
+    """Every callback that touched Pay after a payment (a verify failure, a payment.failed that
+    comes before a successful retry, a scripted click on the disabled button) is pinned here;
+    the same paths are driven in a browser with a stubbed Razorpay."""
+    script = client.get(f"/r/{demo_tokens()[0]}").text
+    click = script.split('getElementById("pay").addEventListener("click"')[1]
+    # The listener itself refuses a second order, so a dispatched click on a disabled button is inert.
+    listener = click.split("const button = ")[0]
+    assert "if (payGuard.inFlight || payGuard.confirmed) return;" in listener
+    handler = click.split("handler: async (response) => {")[1].split('checkout.on("payment.failed"')[0]
+    # The handler shuts the button and relabels it as soon as the payment is confirmed, before verify.
+    for needle in ("payGuard.confirmed = true;", "button.disabled = true;", '"Payment received"'):
+        assert handler.index(needle) < handler.index('postJSON("/api/verify-payment"'), needle
+    assert handler.index("payGuard.confirmed = true;") < handler.index("button.disabled = true;")
+    # Nothing after the confirmation puts the button or its Pay label back, verify failure included.
+    assert "button.disabled = false" not in handler
+    assert "originalText" not in handler
+    # payment.failed returns first once confirmed, and is the only callback allowed to reopen Pay.
+    failed = click.split('checkout.on("payment.failed"')[1].split("checkout.open()")[0]
+    assert failed.index("if (payGuard.confirmed) return;") < failed.index("button.disabled = false;")
+    assert failed.index("if (payGuard.confirmed) return;") < failed.index("payGuard.inFlight = false;")
+
+
 def test_a_part_the_redraw_cannot_find_logs_and_reloads_instead_of_being_skipped(client):
     script = client.get(f"/r/{demo_tokens()[0]}").text
     # Each of the three lookups throws when its twin is missing; none returns quietly.
