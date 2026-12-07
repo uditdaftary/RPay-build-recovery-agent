@@ -104,3 +104,11 @@
   {%- set tier = 'plate-quiet' if days <= 15 else ('' if days <= 45 else 'plate-emphatic') -%}
   <span class="plate {{ tier }}">{{ days }} days overdue</span>
 {%- endmacro %}
+
+{# The wordmark link. One markup for the site nav and the debtor page's header strip. #}
+{% macro brand_link() -%}
+  <a href="/" class="brand" aria-label="PayUpPal home">
+    <img class="brand__mark" src="/static/brand/payuppal-mark-small.svg" width="32" height="32" alt="">
+    <span>PayUpPal</span>
+  </a>
+{%- endmacro %}

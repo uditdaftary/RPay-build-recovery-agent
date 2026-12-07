@@ -143,6 +143,30 @@ def test_the_page_treats_a_writes_off_refusal_as_a_note_not_an_error(client):
     assert 'err.writesOff ? null : false' in script
 
 
+def test_the_page_keeps_a_strip_that_names_the_invoice_as_synthetic_and_leads_back(client):
+    strip = _page(client, demo_tokens()[0]).find("header", attrs={"role": "banner"})
+    assert strip.select_one("img.brand__mark") is not None
+    assert strip.find("a", href="/app") is not None
+    assert "Synthetic invoice, seed 42. Razorpay test mode." in strip.get_text(" ", strip=True)
+
+
+def test_the_strip_does_not_claim_test_mode_for_a_live_key(client, monkeypatch):
+    monkeypatch.setattr(server.config, "RAZORPAY_KEY_ID", "rzp_live_placeholder")
+    strip = _page(client, demo_tokens()[0]).find("header", attrs={"role": "banner"})
+    text = strip.get_text(" ", strip=True)
+    assert "Razorpay live mode." in text and "test mode" not in text
+
+
+def test_the_footer_says_nothing_is_recorded_only_when_writes_are_off(client, monkeypatch):
+    def footer(soup: BeautifulSoup) -> str:
+        return soup.find(class_="compliance-note").get_text(" ", strip=True)
+
+    assert "are each recorded against this invoice" in footer(_page(client, demo_tokens()[0]))
+    monkeypatch.setattr(server, "_doors_refuse_visitor", lambda request: True)
+    off = footer(_page(client, demo_tokens()[0]))
+    assert off == "Write actions are off in this demo. Nothing you press here is recorded."
+
+
 @pytest.mark.parametrize(
     ("days", "tier"),
     [(5, "plate-quiet"), (15, "plate-quiet"), (16, ""), (45, ""), (46, "plate-emphatic"), (200, "plate-emphatic")],

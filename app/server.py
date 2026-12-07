@@ -785,6 +785,7 @@ def resolution_page(request: Request, token: str) -> HTMLResponse:
 
     audit.record("resolution_page.viewed", invoice_id=invoice["invoice_id"], token=token)
     balance_paise = _balance_paise(invoice)
+    writes_off = _doors_refuse_visitor(request)
     return templates.TemplateResponse(
         request,
         "resolution.html",
@@ -794,10 +795,12 @@ def resolution_page(request: Request, token: str) -> HTMLResponse:
             # The balance still owed, not the face value: a part-paid invoice shows and
             # charges the remainder.
             "amount_display": format_inr(balance_paise),
-            "doors": _door_states(
-                invoice, balance_paise=balance_paise, writes_off=_doors_refuse_visitor(request)
-            ),
+            "doors": _door_states(invoice, balance_paise=balance_paise, writes_off=writes_off),
             "razorpay_key_id": config.RAZORPAY_KEY_ID,
+            # The header strip states these, so they are read, not written into the template.
+            "ledger_seed": (demo.ledger_summary() or {}).get("seed"),
+            "razorpay_test_mode": config.RAZORPAY_KEY_ID.startswith("rzp_test_"),
+            "writes_off": writes_off,
             # The form constrains what the validators already enforce, and the window is
             # computed here rather than in the browser: the validator compares against this
             # machine's clock, so a debtor in another timezone was offered a first or last
