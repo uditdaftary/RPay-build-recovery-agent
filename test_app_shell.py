@@ -243,3 +243,34 @@ def test_a_scrolling_table_wrapper_is_a_containing_block_for_screen_reader_text(
 
     css = (Path(__file__).parent / "app" / "static" / "css" / "app.css").read_text(encoding="utf-8")
     assert re.search(r"\.table-wrap\s*\{[^}]*position:\s*relative", css)
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{"X-Operator-Key": "nav-key"}, {"Authorization": "Bearer nav-key"}],
+)
+def test_a_key_sent_in_a_header_is_never_written_into_a_link_or_form(monkeypatch, headers):
+    # A link carries the key into browser history and server logs; a header never reaches either.
+    monkeypatch.setenv("OPERATOR_API_KEY", "nav-key")
+    client = TestClient(app, headers=headers)
+    for path in ("/app", "/operator", "/results"):
+        response = client.get(path, follow_redirects=False)
+        assert response.status_code == 200, path
+        hrefs = [a["href"] for a in BeautifulSoup(response.text, "html.parser").find_all("a", href=True)]
+        assert not [h for h in hrefs if "key=" in h and "/api/operator/export" not in h], (path, hrefs)
+    results = BeautifulSoup(client.get("/results").text, "html.parser")
+    assert results.find(id="eval-form").find("input", attrs={"name": "key"}) is None
+
+
+def test_a_header_key_does_not_hide_a_wrong_key_in_the_query(monkeypatch):
+    # The header verifies; the query value is not the key, so nothing is echoed.
+    monkeypatch.setenv("OPERATOR_API_KEY", "nav-key")
+    client = TestClient(app, headers={"X-Operator-Key": "nav-key"})
+    nav = _nav(client, "/app?key=other")
+    assert all("key=" not in a["href"] for a in nav.select("ul.nav-links a"))
+
+
+def test_the_api_key_query_name_also_counts_as_a_url_key(monkeypatch):
+    monkeypatch.setenv("OPERATOR_API_KEY", "nav-key")
+    nav = _nav(TestClient(app), "/app?api_key=nav-key")
+    assert "/operator?key=nav-key" in [a["href"] for a in nav.select("ul.nav-links a")]

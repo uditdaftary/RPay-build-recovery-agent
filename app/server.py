@@ -1199,6 +1199,20 @@ def verified_operator_key(request: Request) -> str | None:
     return key
 
 
+def operator_key_from_query(request: Request) -> str | None:
+    """The verified operator key, but only if it arrived in the URL's query string.
+
+    A key sent in a header must not be copied into page links or forms: a link carries it
+    into browser history and server logs, which a header never reaches. Anything that writes
+    the key into a URL takes it from here, not from `verified_operator_key`.
+    """
+    key = verified_operator_key(request)
+    if key is None:
+        return None
+    supplied = (request.query_params.get("key", ""), request.query_params.get("api_key", ""))
+    return key if key in (value.strip() for value in supplied) else None
+
+
 def verify_operator_auth(request: Request) -> str:
     """Gate for every route that changes state or dispatches. Fails closed."""
     key = verified_operator_key(request)
@@ -1715,7 +1729,7 @@ def results_page(
         logger.exception("Failed to load results page data: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    operator_key = verified_operator_key(request)
+    operator_key = operator_key_from_query(request)
     # Per row, who decided that archetype. Added here, not in `get_results_data`, so the JSON
     # endpoint keeps its published shape.
     matrix = [
@@ -1805,14 +1819,15 @@ templates.env.filters["sentence_case"] = sentence_case
 
 
 def nav_key_query(request: object) -> str:
-    """`?key=...` for links to the gated pages when the request carries a verified operator key.
+    """`?key=...` for links to the gated pages when a verified operator key is in the URL.
 
-    Only a key that matched `OPERATOR_API_KEY` is echoed. Anything else is attacker-controlled
-    text, and it would be written into every link on the page.
+    Only a key that matched `OPERATOR_API_KEY` is echoed, and only one that came in the query:
+    anything else is attacker-controlled text, and a key sent in a header would be written
+    into every link on the page and so into history and logs.
     """
     if not isinstance(request, Request):
         return ""
-    key = verified_operator_key(request)
+    key = operator_key_from_query(request)
     return f"?key={quote(key, safe='')}" if key else ""
 
 
