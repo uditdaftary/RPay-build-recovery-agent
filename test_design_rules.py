@@ -53,6 +53,21 @@ class TestDesignRules(unittest.TestCase):
             for name, pattern in banned.items():
                 self.assertIsNone(re.search(pattern, text), f"{path.name} has a {name}")
 
+    def test_no_surface_imitates_a_bevel_or_casts_a_shadow(self):
+        """The design direction: flat by construction, one shadow in the system (the toast), and no bevel,
+        because the cabin footage carries the material. A box-shadow is allowed only as an inset
+        rule drawn in a token colour (an edge on one side) or as the toast's lift."""
+        toast_lift = "0 8px 24px rgb(0 0 0 / 0.45)"
+        for path in STYLES + TEMPLATES:
+            text = re.sub(r"/\*.*?\*/", "", read(path), flags=re.S)
+            for value in re.findall(r"(?<![-\w])box-shadow\s*:\s*([^;}]+)", text):
+                value = value.strip()
+                is_token_rule = value.startswith("inset") and "var(--" in value and "rgb(" not in value
+                self.assertTrue(
+                    value in ("none", toast_lift) or is_token_rule,
+                    f"{path.name} has a box-shadow that is not an edge rule or the toast lift: {value}",
+                )
+
     def test_no_em_or_en_dashes_in_rendered_copy(self):
         for path in TEMPLATES + SCRIPTS:
             text = read(path)
