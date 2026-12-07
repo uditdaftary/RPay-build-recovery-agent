@@ -42,11 +42,22 @@ def test_a_page_outside_the_gate_is_reachable_without_the_cookie(path):
     assert response.status_code == 200, (path, response.status_code, response.headers)
 
 
-def test_a_resolution_page_is_reachable_without_the_cookie():
+@pytest.mark.parametrize("suffix", ["", "?x=1", "?next=/app", "?key=not-the-key"])
+def test_a_resolution_page_is_reachable_without_the_cookie(suffix):
     token = demo_tokens()[0]
-    response = _get(f"/r/{token}")
+    response = _get(f"/r/{token}{suffix}")
     assert response.status_code == 200
     assert "location" not in response.headers
+
+
+# The two POSTs the demo makes. Neither sits behind the gate: a visitor presses them before they
+# have the cookie, and the gate only ever answers GETs for the three pages.
+@pytest.mark.parametrize("path", ["/api/demo/decision", "/demo/enter"])
+def test_a_demo_post_is_not_gated_without_the_cookie(path):
+    response = TestClient(app).post(path, follow_redirects=False)
+    assert response.status_code in (200, 303), (path, response.status_code)
+    # /demo/enter redirects to its fixed default, never back to the gate.
+    assert response.headers.get("location", "/app") == "/app"
 
 
 @pytest.mark.parametrize("path", GATED_PAGES)
@@ -104,6 +115,8 @@ def test_the_gate_answers_before_the_results_page_validates_its_parameters():
         "//evil.example",
         "/\\evil.example",
         "javascript:alert(1)",
+        "/app\r\nSet-Cookie: x=1",
+        "/app%0d%0aSet-Cookie:x=1",
         "/app/../../evil",
         "/operator?x=1",
     ],
@@ -113,6 +126,8 @@ def test_a_next_that_is_not_a_gated_page_never_becomes_a_redirect_target(next_va
     entered = client.post("/demo/enter", params={"next": next_value}, follow_redirects=False)
     assert entered.status_code == 303
     assert entered.headers["location"] == "/app"
+    # A CRLF in next must not become a header: the only cookie set is the gate's own.
+    assert [c for c in entered.headers.get_list("set-cookie") if "x=1" in c] == []
     shown = client.get("/demo", params={"next": next_value})
     assert shown.status_code == 200
     assert "evil" not in shown.text
