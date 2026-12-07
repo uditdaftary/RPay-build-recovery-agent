@@ -2,7 +2,6 @@
 {% from "_macros.html" import strategy_plate, label, LABELS %}
 {% block title %}Evaluation benchmark and counterfactual | PayUpPal{% endblock %}
 {% block nav_results %}active{% endblock %}
-{% block nav_operator_key %}{% if operator_key %}?key={{ operator_key }}{% endif %}{% endblock %}
 {% block head %}
 <style>
   /* Results page layout. Colour, type and components come from /static/css.
@@ -37,6 +36,53 @@
   .block {
     margin-bottom: var(--space-5);
   }
+
+  .block-head {
+    margin-bottom: var(--space-5);
+  }
+
+  .block-head--tight {
+    align-items: center;
+    margin-bottom: var(--space-3);
+  }
+
+  .block-title {
+    font-size: var(--step-1);
+  }
+
+  .cluster--tight {
+    --cluster-gap: var(--space-2);
+  }
+
+  .run-notes ul {
+    margin: var(--space-2) 0 0;
+    padding-left: var(--space-5);
+    font-size: var(--step-dense);
+  }
+
+  .chevron {
+    margin-left: 4px;
+    vertical-align: middle;
+  }
+
+  .icon-lead {
+    margin-right: 4px;
+  }
+
+  .modal-label {
+    margin-bottom: var(--space-2);
+  }
+
+  .draft-meta .details-heading {
+    margin: 0;
+  }
+
+  .col-debtor { width: 28%; }
+  .col-baseline { width: 22%; }
+  .col-agent { width: 24%; }
+  .col-verdict { width: 18%; }
+  .col-action { width: 8%; text-align: right; }
+  .cell-end { text-align: right; }
 
   /* Evaluation controls */
   .eval-form {
@@ -180,29 +226,43 @@
     font-weight: var(--weight-medium);
   }
 
-  .bar-track {
-    position: relative;
+  /* A native meter carries the share, so no width is written inline. appearance: none is
+     what lets the browser-specific parts below take a colour. */
+  .bar {
     flex-grow: 1;
     height: 12px;
-    overflow: hidden;
+    border: 0;
+    background: var(--ground-deep);
+    border-radius: var(--radius-sm);
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  .bar::-webkit-meter-bar {
+    height: 12px;
+    border: 0;
     background: var(--ground-deep);
     border-radius: var(--radius-sm);
   }
 
-  .bar-fill-agent,
-  .bar-fill-baseline {
-    width: 100%;
-    height: 100%;
-    transform-origin: left center;
-    transition: transform var(--duration-slow) var(--ease-out);
-  }
-
-  .bar-fill-agent {
+  .bar--agent::-webkit-meter-optimum-value {
     background: var(--route);
+    border-radius: var(--radius-sm);
   }
 
-  .bar-fill-baseline {
+  .bar--baseline::-webkit-meter-optimum-value {
     background: var(--text-muted);
+    border-radius: var(--radius-sm);
+  }
+
+  .bar--agent::-moz-meter-bar {
+    background: var(--route);
+    border-radius: var(--radius-sm);
+  }
+
+  .bar--baseline::-moz-meter-bar {
+    background: var(--text-muted);
+    border-radius: var(--radius-sm);
   }
 
   .bar-val {
@@ -436,14 +496,24 @@
     <div class="results-header__meta">
       <span class="chip">RNG seed: <strong>{{ seed }}</strong></span>
       <span class="chip">As-of: <strong>{{ as_of }}</strong></span>
-      <span class="plate {% if live_llm %}plate-route{% else %}plate-quiet{% endif %}">{% if live_llm %}Live LLM (Gemini){% else %}Deterministic evaluator (mock){% endif %}</span>
+      <span class="plate {% if run.mode == 'live' %}plate-route{% else %}plate-quiet{% endif %}" id="run-provenance">{{ run.label }}</span>
     </div>
   </div>
+  {% if run.notes %}
+  <div class="callout run-notes" role="status">
+    <p>Live decisions were requested, and not every one came from the model.</p>
+    <ul>
+      {% for note in run.notes %}<li>{{ note.count }} {{ 'decision' if note.count == 1 else 'decisions' }}: {{ note.text }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
 </header>
 
 <!-- Evaluation controls -->
 <section class="panel block" aria-label="Evaluation parameters">
   <form id="eval-form" class="eval-form" method="GET" action="/results">
+    {# A key holder's non-default seed needs the key on the next request too. #}
+    {% if operator_key %}<input type="hidden" name="key" value="{{ operator_key }}">{% endif %}
     <div class="field">
       <label for="input-seed">Ledger seed</label>
       <input type="number" id="input-seed" name="seed" value="{{ seed }}">
@@ -453,20 +523,20 @@
       <input type="date" id="input-as-of" name="as_of" value="{{ as_of }}">
     </div>
     <div class="eval-form__check">
-      <input type="checkbox" id="input-live-llm" name="live_llm" value="true" {% if live_llm %}checked{% endif %}>
+      <input type="checkbox" id="input-live-llm" name="live_llm" value="true" {% if live_requested %}checked{% endif %}>
       <label for="input-live-llm">Live LLM chain (Gemini API)</label>
     </div>
     <div class="eval-form__actions">
       <button type="submit" id="btn-submit-eval" class="btn btn-primary">Re-run evaluation</button>
-      <a href="/results?seed=42&as_of=2026-08-26" class="btn btn-secondary">Reset (seed 42)</a>
+      <a href="/results?seed=42&amp;as_of=2026-08-26{% if operator_key %}&amp;key={{ operator_key | urlencode }}{% endif %}" class="btn btn-secondary">Reset (seed 42)</a>
     </div>
   </form>
 </section>
 
 <!-- Portfolio overview and headline delta cards -->
 <section class="block" aria-labelledby="portfolio-heading">
-  <div class="split" style="align-items: center; margin-bottom: var(--space-3);">
-    <h2 id="portfolio-heading" style="font-size: var(--step-1);">Portfolio overview &amp; headline benchmark metrics</h2>
+  <div class="split block-head block-head--tight">
+    <h2 id="portfolio-heading" class="block-title">Portfolio overview &amp; headline benchmark metrics</h2>
     <span class="plate plate-quiet">Empirically grounded</span>
   </div>
 
@@ -557,9 +627,9 @@
 
 <!-- Visual strategy distribution -->
 <section class="panel block" aria-labelledby="strat-dist-heading">
-  <div class="split" style="margin-bottom: var(--space-5);">
+  <div class="split block-head">
     <div>
-      <h2 id="strat-dist-heading" style="font-size: var(--step-1);">Visual strategy distribution: AI agent vs calendar baseline</h2>
+      <h2 id="strat-dist-heading" class="block-title">Visual strategy distribution: AI agent vs calendar baseline</h2>
       <p class="section-note">Action breakdown demonstrating dynamic multi-door routing vs single-track calendar escalation</p>
     </div>
     <div class="legend">
@@ -585,18 +655,14 @@
           <!-- Agent bar -->
           <div class="bar-row">
             <span class="bar-label">Agent</span>
-            <div class="bar-track" aria-label="AI Agent {{ label('strategy', strat) }}: {{ agent_count }} of {{ total_evaluated }} accounts ({{ agent_pct }}%)">
-              <div class="bar-fill-agent" style="transform: scaleX({{ (agent_pct / 100) if total_evaluated > 0 else 0 }});"></div>
-            </div>
+            <meter class="bar bar--agent" min="0" max="100" value="{{ agent_pct }}" aria-label="AI Agent {{ label('strategy', strat) }}: {{ agent_count }} of {{ total_evaluated }} accounts ({{ agent_pct }}%)"></meter>
             <span class="bar-val">{{ agent_count }} <small>({{ agent_pct }}%)</small></span>
           </div>
 
           <!-- Baseline bar -->
           <div class="bar-row">
             <span class="bar-label">Baseline</span>
-            <div class="bar-track" aria-label="Calendar Baseline {{ label('strategy', strat) }}: {{ baseline_count }} of {{ total_evaluated }} accounts ({{ baseline_pct }}%)">
-              <div class="bar-fill-baseline" style="transform: scaleX({{ (baseline_pct / 100) if total_evaluated > 0 else 0 }});"></div>
-            </div>
+            <meter class="bar bar--baseline" min="0" max="100" value="{{ baseline_pct }}" aria-label="Calendar Baseline {{ label('strategy', strat) }}: {{ baseline_count }} of {{ total_evaluated }} accounts ({{ baseline_pct }}%)"></meter>
             <span class="bar-val">{{ baseline_count }} <small>({{ baseline_pct }}%)</small></span>
           </div>
         </div>
@@ -607,26 +673,26 @@
 
 <!-- Hard-case adjudication matrix (8 curated archetypes) -->
 <section class="panel" aria-labelledby="matrix-heading">
-  <div class="split" style="margin-bottom: var(--space-5);">
+  <div class="split block-head">
     <div>
-      <h2 id="matrix-heading" style="font-size: var(--step-1);">Hard-case adjudication matrix (8 curated archetypes)</h2>
+      <h2 id="matrix-heading" class="block-title">Hard-case adjudication matrix (8 curated archetypes)</h2>
       <p class="section-note">Head-to-head decision audits across commercial edge cases. Click any debtor row or press Enter to expand deep causal reasoning &amp; drafted copy previews.</p>
     </div>
-    <div class="cluster" style="--cluster-gap: var(--space-2);">
+    <div class="cluster cluster--tight">
       <button id="btn-expand-all" class="btn btn-secondary btn-sm">Expand all details</button>
       <button id="btn-collapse-all" class="btn btn-secondary btn-sm">Collapse all</button>
     </div>
   </div>
 
-  <div class="table-wrap" style="overflow-x: auto; -webkit-overflow-scrolling: touch;" role="region" aria-label="Adjudication matrix table" tabindex="0">
+  <div class="table-wrap" role="region" aria-label="Adjudication matrix table" tabindex="0">
     <table class="matrix-table">
       <thead>
         <tr>
-          <th scope="col" style="width: 28%;">Debtor &amp; hard-case archetype</th>
-          <th scope="col" style="width: 22%;">Baseline policy action</th>
-          <th scope="col" style="width: 24%;">AI agent decision</th>
-          <th scope="col" style="width: 18%;">Adjudication verdict</th>
-          <th scope="col" style="width: 8%; text-align: right;">Drill-down</th>
+          <th scope="col" class="col-debtor">Debtor &amp; hard-case archetype</th>
+          <th scope="col" class="col-baseline">Baseline policy action</th>
+          <th scope="col" class="col-agent">AI agent decision</th>
+          <th scope="col" class="col-verdict">Adjudication verdict</th>
+          <th scope="col" class="col-action">Drill-down</th>
         </tr>
       </thead>
       <tbody>
@@ -634,13 +700,15 @@
         {# The action strings read "STRATEGY (channel, amount)": the plate takes the strategy, the rest stays as text. #}
         {% set baseline_parts = (item.baseline_action or '').split(' (', 1) %}
         {% set agent_parts = (item.agent_action or '').split(' (', 1) %}
+        {# "Agent Win (why)": the plate carries the verdict, the reason wraps beneath it. #}
+        {% set verdict_parts = (item.verdict or '').split(' (', 1) %}
         <!-- Main row: click delegation for the mouse, a real button below for the keyboard -->
         <tr class="matrix-row-main" data-debtor-id="{{ item.debtor_id }}">
           <td>
             <div class="cell-name">{{ item.debtor_name }}</div>
             <div class="cell-sub">
               <span class="plate plate-brass">{{ item.debtor_id }}</span>
-              <span>{{ item.archetype | default(item.case_name) }}</span>
+              <span>{{ item.archetype | default(item.case_name) | plain_enums }}</span>
             </div>
           </td>
           <td>
@@ -649,21 +717,22 @@
           </td>
           <td>
             {{ strategy_plate(agent_parts[0]) }}{% if agent_parts | length > 1 %}<span class="action-detail">({{ agent_parts[1] }}</span>{% endif %}
-            <div class="cell-sub">Policy envelope calibrated</div>
+            {% if item.agent_provenance %}<div class="cell-sub" data-provenance="{{ item.agent_provenance.kind }}">{{ item.agent_provenance.label }}</div>{% endif %}
           </td>
           <td>
             {% if item.verdict and 'Agent Win' in item.verdict %}
               <span class="plate plate-settled">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                {{ item.verdict }}
+                {{ verdict_parts[0] }}
               </span>
             {% elif item.verdict and ('defer' in item.verdict.lower() or 'human' in item.verdict.lower()) %}
-              <span class="plate plate-lock">{{ item.verdict }}</span>
+              <span class="plate plate-lock">{{ verdict_parts[0] }}</span>
             {% else %}
               <span class="plate plate-quiet">{{ item.verdict | default('Evaluated') }}</span>
             {% endif %}
+            {% if verdict_parts | length > 1 %}<div class="cell-sub">{{ verdict_parts[1].rstrip(')') }}</div>{% endif %}
           </td>
-          <td style="text-align: right;">
+          <td class="cell-end">
             <button class="btn btn-secondary btn-sm btn-details-toggle toggle-btn-{{ item.debtor_id }}" data-debtor-id="{{ item.debtor_id }}" aria-expanded="false" aria-controls="details-row-{{ item.debtor_id }}" aria-label="Toggle details for {{ item.debtor_name }}">
               Details
             </button>
@@ -678,12 +747,12 @@
               <div>
                 <div>
                   <h3 class="details-heading">Debtor context &amp; profile</h3>
-                  <p>{{ item.debtor_profile | default(item.rationale) }}</p>
+                  <p>{{ item.debtor_profile | default(item.rationale) | plain_enums }}</p>
                 </div>
 
                 <div class="callout callout-fault">
                   <h3 class="details-heading">Why baseline erred</h3>
-                  <p>{{ item.why_baseline_erred | default("Applied rigid calendar-based escalation blind to account state nuances.") }}</p>
+                  <p>{{ item.why_baseline_erred | default("Applied rigid calendar-based escalation blind to account state nuances.") | plain_enums }}</p>
                 </div>
               </div>
 
@@ -691,14 +760,14 @@
               <div>
                 <div class="callout callout-settled">
                   <h3 class="details-heading">Why agent won</h3>
-                  <p>{{ item.why_agent_won | default(item.rationale) }}</p>
+                  <p>{{ item.why_agent_won | default(item.rationale) | plain_enums }}</p>
                 </div>
 
                 {% if item.drafted_copy_preview %}
                 <div class="callout">
                   <div class="draft-meta">
-                    <h3 class="details-heading" style="margin: 0;">Drafted outreach copy</h3>
-                    <span class="plate plate-quiet">{{ label('channel', item.drafted_copy_preview.channel) }} &bull; {{ item.drafted_copy_preview.language | upper }}</span>
+                    <h3 class="details-heading">Drafted outreach copy</h3>
+                    <span class="plate plate-quiet">{{ label('channel', item.drafted_copy_preview.channel) }} &bull; {{ label('language', item.drafted_copy_preview.language) }}</span>
                   </div>
                   <div class="draft-subject">
                     Subject: {{ item.drafted_copy_preview.subject | default('(No Subject - WhatsApp Template)', true) }}
@@ -738,7 +807,7 @@
 
     <!-- Subject box -->
     <div class="modal-block">
-      <div class="label" style="margin-bottom: var(--space-2);">Subject line</div>
+      <div class="label modal-label">Subject line</div>
       <div id="modal-subject" class="modal-subject"></div>
     </div>
 
@@ -770,8 +839,8 @@
 <script>
   const matrixData = {{ adjudication_matrix | tojson }};
 
-  const chevronDownSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-left:4px; vertical-align:middle;"><polyline points="6 9 12 15 18 9"></polyline></svg>';
-  const chevronUpSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-left:4px; vertical-align:middle;"><polyline points="18 15 12 9 6 15"></polyline></svg>';
+  const chevronDownSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="chevron"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+  const chevronUpSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="chevron"><polyline points="18 15 12 9 6 15"></polyline></svg>';
 
   // Initialize button icons
   document.querySelectorAll("[class*='toggle-btn-']").forEach(btn => {
@@ -857,34 +926,34 @@
     const copy = item.drafted_copy_preview;
 
     document.getElementById("modal-debtor-title").innerText = item.debtor_name + ": outreach copy";
-    document.getElementById("modal-debtor-sub").innerText = "Strategy: " + labelOf("strategy", item.agent_strategy) + " (" + (item.case_name || item.archetype) + ") • Evaluated decision";
+    document.getElementById("modal-debtor-sub").innerText = "Strategy: " + labelOf("strategy", item.agent_strategy) + " (" + (item.case_name || item.archetype) + "), evaluated decision";
     document.getElementById("modal-subject").innerText = copy.subject || "(No Subject - WhatsApp Template)";
     document.getElementById("modal-body").innerText = copy.body || "";
 
     const badgesContainer = document.getElementById("modal-badges");
     badgesContainer.innerHTML = "";
 
-    const iconStyle = 'aria-hidden="true" style="margin-right:4px;"';
+    const iconAttrs = 'aria-hidden="true" class="icon-lead"';
     badgesContainer.appendChild(makePlate(
       "plate-quiet",
-      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>',
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + iconAttrs + '><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>',
       labelOf("channel", copy.channel || "Unknown")
     ));
     badgesContainer.appendChild(makePlate(
       "plate-quiet",
-      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>',
-      (copy.language || "EN").toUpperCase()
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + iconAttrs + '><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>',
+      labelOf("language", copy.language || "en")
     ));
     badgesContainer.appendChild(makePlate(
       "plate-quiet",
-      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>',
-      "Tone: " + (copy.tone || "firm commercial")
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + iconAttrs + '><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>',
+      "Tone: " + labelOf("tone", copy.tone || "firm")
     ));
 
     const isClean = copy.dark_pattern_clean !== false;
     const shieldSvg = isClean
-      ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 12 11 14 15 10"></polyline></svg>'
-      : '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" ' + iconStyle + '><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
+      ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" ' + iconAttrs + '><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 12 11 14 15 10"></polyline></svg>'
+      : '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" ' + iconAttrs + '><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
     badgesContainer.appendChild(makePlate(
       isClean ? "plate-settled" : "plate-route",
       shieldSvg,

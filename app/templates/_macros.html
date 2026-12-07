@@ -5,9 +5,11 @@
   Every enum value a page shows goes through the one LABELS table below, so a machine name
   (REQUEST_PAYMENT, email, decision.made) never reaches the screen. `outcome` is the invoice
   lifecycle wording on the debtor page, where a promise reads "Date agreed" rather than "Promised". Pages that build text in
-  script read the same table with `{{ LABELS | tojson }}`. Language codes (EN) are shown as
-  they are, as ISO-style codes. A value missing from the table is humanised if it looks like an
-  enum and shown as given otherwise (N/A, free text), so a new enum member still reads sensibly.
+  script read the same table with `{{ LABELS | tojson }}`. Engine free text (a decision's
+  reasoning, an envelope reason) is mapped by the `plain_enums` filter from this same table, so
+  a raw enum never reaches the screen inside a sentence either. A value missing from the table
+  is humanised if it looks like an enum and shown as given otherwise (N/A, free text), so a new
+  enum member still reads sensibly.
 #}
 
 {% set LABELS = {
@@ -57,6 +59,18 @@
     'PARTIALLY_PAID': 'Part paid',
     'PROMISED': 'Date agreed',
     'DISPUTED': 'Disputed'
+  },
+  'language': {
+    'en': 'English',
+    'hi': 'Hindi',
+    'hinglish': 'Hinglish'
+  },
+  'tone': {
+    'collaborative': 'Collaborative',
+    'firm': 'Firm',
+    'formal': 'Formal',
+    'conciliatory': 'Conciliatory',
+    'neutral': 'Neutral'
   },
   'event': {
     'decision.made': 'decisions'

@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "_macros.html" import state_plate, aging_plate %}
+
+{% block title %}App | PayUpPal{% endblock %}
+
+{% block nav_app %}active{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <h1>App</h1>
+  <p class="lede">The working surfaces behind the guided demo. Everything here runs on one synthetic ledger, so nothing you open belongs to a real supplier or debtor.</p>
+  {% if ledger %}
+  <div class="fact-row" aria-label="About the ledger">
+    <span class="chip"><strong>Synthetic seeded ledger</strong></span>
+    <span class="chip">Seed <strong>{{ ledger.seed }}</strong></span>
+    <span class="chip"><strong>{{ ledger.debtors }}</strong> debtors</span>
+    <span class="chip"><strong>{{ ledger.invoices }}</strong> invoices</span>
+    <span class="chip"><strong>{{ ledger.merchants }}</strong> suppliers</span>
+  </div>
+  {% endif %}
+</header>
+
+<section class="block" aria-labelledby="surfaces-title">
+  <div class="section-head">
+    <div>
+      <h2 id="surfaces-title" class="section-title">Surfaces</h2>
+      <p class="section-note">Three places to look at what the agent did and why.</p>
+    </div>
+  </div>
+  <ul class="surface-list">
+    <li class="surface-row">
+      <a class="surface-row__name" href="/operator{{ key_query }}">Operator console</a>
+      <p>The review queue, the master kill switch and the decision log. Without an operator key it is read only and contact details are redacted.</p>
+      <span class="plate plate-quiet">Read only for visitors</span>
+    </li>
+    <li class="surface-row">
+      <a class="surface-row__name" href="/results{{ key_query }}">Results</a>
+      <p>The agent against a fixed calendar baseline on the same ledger, with eight hard cases opened up. Each decision says whether a live model or the offline stand-in made it.</p>
+      <span class="plate plate-quiet">Reproducible from a seed</span>
+    </li>
+    <li class="surface-row">
+      <a class="surface-row__name" href="/demo">Guided demo</a>
+      <p>One debtor from overdue invoice to logged decision, in six steps. Run it again whenever you like.</p>
+      <span class="plate plate-quiet">Six steps</span>
+    </li>
+  </ul>
+</section>
+
+<section class="block" aria-labelledby="invoices-title">
+  <div class="section-head">
+    <div>
+      <h2 id="invoices-title" class="section-title">Overdue invoices</h2>
+      <p class="section-note">Each opens the page its debtor would reach from a message: pay, promise a date or raise a dispute.</p>
+    </div>
+  </div>
+
+  {% if writes_off %}
+  <p class="note" role="note">Write actions are off in this demo. You can open every page below, but paying, promising a date and raising a dispute change nothing, and the page says so.</p>
+  {% endif %}
+
+  {% if invoices %}
+  <div class="table-wrap" role="region" aria-label="Overdue invoices" tabindex="0">
+    <table class="table">
+      <thead>
+        <tr>
+          <th scope="col">Invoice</th>
+          <th scope="col">Debtor</th>
+          <th scope="col" class="num">Balance</th>
+          <th scope="col">Age</th>
+          <th scope="col">State</th>
+          <th scope="col" class="num">Page</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inv in invoices %}
+        <tr>
+          <td><span class="plate plate-brass">{{ inv.invoice_id }}</span></td>
+          <td>{{ inv.debtor }}</td>
+          <td class="num"><strong>₹{{ inv.amount_display }}</strong></td>
+          <td>
+            {% set days = inv.days_overdue | int %}
+            {{ aging_plate('low' if days <= 15 else ('mid' if days <= 45 else 'high'), days ~ ' days overdue') }}
+          </td>
+          <td>{{ state_plate(inv.status) }}</td>
+          <td class="num">
+            <a href="/r/{{ inv.token }}" class="btn btn-secondary btn-sm" aria-label="Open the debtor page for invoice {{ inv.invoice_id }}" target="_blank" rel="noopener noreferrer">Open<span class="sr-only"> (opens in a new tab)</span></a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="panel state">
+    <p class="state-title">No overdue invoices to show</p>
+    <p>Every invoice in this ledger is settled, disputed or has nothing left to collect.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,538 @@
+/*
+ * Page-level styles shared by more than one page. Tokens and components come from tokens.css
+ * and components.css; nothing here defines a colour of its own, and signal red is not used
+ * (it belongs to components.css and the operator console).
+ */
+
+/* ---- Nav: live-model status ------------------------------------------------
+   One line saying whether live Gemini is on for this visit and what is left of the visit's
+   budget. The lamp repeats the state the words give; it never carries it alone. */
+.live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: none;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--step-label);
+  white-space: nowrap;
+}
+
+.live-status__lamp {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  background: var(--edge);
+  border-radius: var(--radius-sm);
+}
+
+.live-status[data-state="on"] .live-status__lamp {
+  background: var(--route);
+}
+
+.live-status[data-state="on"] .live-status__text {
+  color: var(--text-strong);
+}
+
+@media (max-width: 768px) {
+  .live-status {
+    width: 100%;
+    padding-bottom: var(--space-2);
+  }
+}
+
+/* ---- Decision log ----------------------------------------------------------
+   A track with a station per decision. Rendered by the _decision.html macro. */
+.decision-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-5) 0 0 var(--space-2);
+  padding-left: var(--space-6);
+}
+
+.decision-timeline::before {
+  content: "";
+  position: absolute;
+  top: var(--space-2);
+  bottom: var(--space-2);
+  left: 4px;
+  width: 2px;
+  background: var(--edge);
+}
+
+/* A station is a region of the panel set off by a rule, not a box inside it. */
+.timeline-node {
+  position: relative;
+  overflow-wrap: anywhere;
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.timeline-marker {
+  position: absolute;
+  top: var(--space-5);
+  left: calc(-1 * var(--space-6) - 2px);
+  width: 12px;
+  height: 12px;
+  background: var(--text-muted);
+  border: 2px solid var(--raised);
+  border-radius: var(--radius-sm);
+}
+
+.timeline-marker.is-review {
+  background: var(--route);
+}
+
+.timeline-marker.is-sent {
+  background: var(--settled);
+}
+
+.node-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.node-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.node-time {
+  color: var(--text-muted);
+  font-size: var(--step-label);
+  white-space: nowrap;
+}
+
+.node-reasoning {
+  margin-bottom: var(--space-2);
+  padding: var(--space-3);
+  font-size: var(--step-dense);
+  background: var(--ground-deep);
+  border-radius: var(--radius);
+}
+
+.node-rejected {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.node-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* ---- Tables inside a scrolling wrapper -------------------------------------
+   .sr-only is absolutely positioned. With no positioned ancestor it sits in the viewport's
+   coordinate space, escapes the wrapper's overflow clip and widens the whole page: the
+   app home's invoice links did exactly that, a 207px sideways scroll at 390px. */
+.table-wrap {
+  position: relative;
+}
+
+/* ---- Page frame helpers ----------------------------------------------------- */
+.page-head {
+  margin-bottom: var(--space-6);
+}
+
+.page-head .lede {
+  color: var(--text-muted);
+}
+
+.fact-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.block {
+  margin-bottom: var(--space-7);
+}
+
+/* A plain sentence set off by a rule on its top edge, never a second box. */
+.note {
+  max-width: var(--measure);
+  margin-bottom: var(--space-4);
+  padding-top: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+  border-top: 1px solid var(--hairline);
+}
+
+/* ---- App home: surfaces as rows, not cards ---------------------------------- */
+.surface-list {
+  list-style: none;
+  border-top: 1px solid var(--hairline);
+}
+
+.surface-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 2fr auto;
+  gap: var(--space-5);
+  align-items: center;
+  padding: var(--space-4) var(--space-2);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.surface-row__name {
+  font-size: var(--step-1);
+  font-weight: var(--weight-strong);
+}
+
+.surface-row p {
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+@media (max-width: 768px) {
+  .surface-row {
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+    justify-items: start;
+  }
+}
+
+/* ---- Guided demo -------------------------------------------------------------
+   Six stations on a track. The lit station is the step on screen; the stretch already
+   walked is off-white. Without script every step is stacked and the track is hidden. */
+.demo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.demo > .panel + .panel {
+  margin-top: 0;
+}
+
+.demo:not(.is-stepper) .demo-track {
+  display: none;
+}
+
+.demo-track {
+  display: flex;
+  list-style: none;
+  margin-bottom: var(--space-2);
+}
+
+.demo-track__stop {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-4) var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--step-label);
+  border-top: 2px solid var(--edge);
+}
+
+.demo-track__stop::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  background: var(--ground);
+  border: 2px solid var(--edge);
+}
+
+.demo-track__stop.is-done {
+  color: var(--text);
+  border-top-color: var(--text);
+}
+
+.demo-track__stop.is-done::before {
+  background: var(--text);
+  border-color: var(--text);
+}
+
+.demo-track__stop[aria-current="step"] {
+  color: var(--text-strong);
+  border-top-color: var(--route);
+}
+
+.demo-track__stop[aria-current="step"]::before {
+  background: var(--route);
+  border-color: var(--route);
+}
+
+.demo-track__n {
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.demo-step h2 {
+  margin-bottom: var(--space-3);
+  font-size: var(--step-2);
+}
+
+.part-title {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: var(--step-1);
+}
+
+.part-note {
+  margin-bottom: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.demo-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-6);
+  margin: var(--space-3) 0 var(--space-5);
+}
+
+/* Label and value pairs. Stacked is a two-column list; the default wraps into a grid. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: var(--space-3) 0;
+}
+
+.facts > div {
+  min-width: 0;
+}
+
+.facts dt {
+  color: var(--text-muted);
+  font-size: var(--step-label);
+}
+
+.facts dd {
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.facts--stacked {
+  grid-template-columns: 1fr;
+  gap: var(--space-2);
+}
+
+.facts--stacked > div {
+  display: grid;
+  grid-template-columns: minmax(110px, 40%) 1fr;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--hairline);
+}
+
+/* The envelope: every strategy, open or locked, with the reason beside it. */
+.levers {
+  margin-bottom: var(--space-5);
+  list-style: none;
+  border-top: 1px solid var(--hairline);
+}
+
+.lever {
+  display: grid;
+  grid-template-columns: 190px 72px 1fr;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.lever .plate {
+  justify-self: start;
+}
+
+.lever__reason {
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.lever--locked .lever__reason {
+  color: var(--text);
+}
+
+/* Who made the decision: stated on every panel that depends on it. */
+.provenance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  max-width: none;
+  margin-bottom: var(--space-2);
+}
+
+.provenance__lead,
+.provenance__detail {
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.provenance__detail {
+  margin-bottom: var(--space-3);
+}
+
+.decision-card {
+  margin-top: var(--space-3);
+}
+
+.decision-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-bottom: var(--space-3);
+}
+
+.decision-card__reasoning {
+  max-width: none;
+  padding: var(--space-3);
+  font-size: var(--step-dense);
+  background: var(--ground-deep);
+  border-radius: var(--radius);
+}
+
+.rejected-list {
+  margin-top: var(--space-3);
+  list-style: none;
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.rejected-list li + li {
+  margin-top: var(--space-1);
+}
+
+.message-subject {
+  max-width: none;
+  margin: var(--space-3) 0 var(--space-2);
+  color: var(--text-strong);
+  font-weight: var(--weight-strong);
+}
+
+.message-subject__label {
+  margin-right: var(--space-2);
+  color: var(--text-muted);
+  font-weight: var(--weight-regular);
+}
+
+.slot {
+  margin-top: var(--space-4);
+}
+
+.slot[aria-busy="true"] {
+  cursor: progress;
+}
+
+/* The debtor's page, in a frame of its own. */
+.frame {
+  margin: var(--space-4) 0;
+  overflow: hidden;
+  background: var(--ground-deep);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+.frame__view {
+  display: block;
+  width: 100%;
+  height: min(78vh, 760px);
+  min-height: 480px;
+  border: 0;
+}
+
+/* Calendar against agent. */
+.tally {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 var(--space-5);
+  list-style: none;
+}
+
+.tally__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  align-items: center;
+}
+
+.tally__who {
+  width: 76px;
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+}
+
+.tally__item {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.table tr.is-demo-debtor td:first-child {
+  box-shadow: inset 3px 0 0 var(--route);
+}
+
+.enter {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--hairline);
+}
+
+.enter p {
+  margin-bottom: var(--space-4);
+  color: var(--text-muted);
+}
+
+.demo-controls {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* .btn sets display, which beats the hidden attribute. demo.js hides Next on the last step. */
+.demo-controls[hidden],
+.demo-controls [hidden] {
+  display: none;
+}
+
+.demo-controls__position {
+  color: var(--text-muted);
+  font-size: var(--step-dense);
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .demo-columns {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+
+  .lever {
+    grid-template-columns: auto 1fr;
+  }
+
+  .lever__reason {
+    grid-column: 1 / -1;
+  }
+
+  /* Six labels do not fit one phone row; the position line below names the step instead. */
+  .demo-track__label {
+    display: none;
+  }
+
+  .frame__view {
+    min-height: 420px;
+  }
+}

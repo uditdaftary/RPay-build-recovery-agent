@@ -14,6 +14,7 @@ closes the tab mid-redirect. Suppression therefore hangs off the webhook alone.
 """
 
 import contextvars
+import functools
 import hashlib
 import hmac
 import json
@@ -28,16 +29,17 @@ from contextlib import AbstractContextManager
 from copy import deepcopy
 from datetime import date, timedelta
 from typing import Any
+from urllib.parse import quote
 
 import razorpay
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
-from app import audit, config, contacts, llm, razorpay_gateway, replay, sandbox, store
+from app import audit, config, contacts, demo, llm, razorpay_gateway, replay, sandbox, store
 from app.config import PROJECT_ROOT, business_today
 from app.contact_history import MAX_PROMISE_WINDOWS_WITHOUT_SETTLEMENT
 from app.disputes import (
@@ -482,6 +484,26 @@ def rejected_input(request: Request, exc: RequestValidationError) -> JSONRespons
     return JSONResponse({"error": message.removeprefix("Value error, ")}, status_code=422)
 
 
+def _mutation_block(invoice: dict, *, allow_disputed: bool = False) -> str | None:
+    """The status that stops a debtor-facing write ("PAID" or "DISPUTED"), or None.
+
+    The one predicate behind both the endpoints' refusal and the doors the resolution page
+    offers, so the page cannot show a door the endpoint will refuse for a reason the page
+    could have known.
+    """
+    if invoice["status"] == "PAID":
+        return "PAID"
+    if invoice["status"] == "DISPUTED" and not allow_disputed:
+        return "DISPUTED"
+    return None
+
+
+_MUTATION_BLOCK_ERRORS = {
+    "PAID": "this invoice is already settled",
+    "DISPUTED": "this invoice has an open dispute",
+}
+
+
 def _mutation_blocked(invoice: dict, *, allow_disputed: bool = False) -> JSONResponse | None:
     """The state gate the three debtor-facing endpoints share, or None if the write may run.
 
@@ -490,11 +512,45 @@ def _mutation_blocked(invoice: dict, *, allow_disputed: bool = False) -> JSONRes
     `create_order` had just been taught to close. `raise_dispute` is the one caller allowed
     to touch a disputed invoice, because restating a dispute changes nothing.
     """
-    if invoice["status"] == "PAID":
-        return JSONResponse({"error": "this invoice is already settled"}, status_code=400)
-    if invoice["status"] == "DISPUTED" and not allow_disputed:
-        return JSONResponse({"error": "this invoice has an open dispute"}, status_code=400)
-    return None
+    block = _mutation_block(invoice, allow_disputed=allow_disputed)
+    if block is None:
+        return None
+    return JSONResponse({"error": _MUTATION_BLOCK_ERRORS[block]}, status_code=400)
+
+
+# Why a door is shut on the debtor's page, in the debtor's words.
+_DOOR_SHUT_REASONS = {
+    "PAID": "This invoice is already settled.",
+    "DISPUTED": "An objection is open on this invoice, so this is closed until it is resolved.",
+    "NOTHING_OWED": "There is nothing left to collect on this invoice.",
+    "WRITES_OFF": "Write actions are off in this demo. Nothing here can be changed.",
+}
+
+
+def _door_states(
+    invoice: dict, *, balance_paise: int, writes_off: bool
+) -> dict[str, dict[str, Any]]:
+    """Whether the pay, promise and dispute doors are open, and why not, for the page.
+
+    Mirrors what `create_order`, `record_promise` and `raise_dispute` enforce: the same
+    `_mutation_block`, plus the zero-balance refusal on payment. A state that stops the write
+    is named before the visitor's own switch, because it is true for everyone.
+    """
+
+    def door(*, allow_disputed: bool = False, nothing_owed: bool = False) -> dict[str, Any]:
+        reason = _mutation_block(invoice, allow_disputed=allow_disputed)
+        if reason is None and nothing_owed:
+            reason = "NOTHING_OWED"
+        if reason is None and writes_off:
+            reason = "WRITES_OFF"
+        return {"open": reason is None, "reason": _DOOR_SHUT_REASONS.get(reason or "")}
+
+    return {
+        "pay": door(nothing_owed=balance_paise <= 0),
+        "promise": door(),
+        # Restating an objection is allowed on a disputed invoice, so this stays open there.
+        "dispute": door(allow_disputed=True),
+    }
 
 
 def _sandbox_write_refused(*, order: bool = False) -> JSONResponse | None:
@@ -723,6 +779,7 @@ def resolution_page(request: Request, token: str) -> HTMLResponse:
         return HTMLResponse("<h1>This link is not valid.</h1>", status_code=404)
 
     audit.record("resolution_page.viewed", invoice_id=invoice["invoice_id"], token=token)
+    balance_paise = _balance_paise(invoice)
     return templates.TemplateResponse(
         request,
         "resolution.html",
@@ -731,7 +788,10 @@ def resolution_page(request: Request, token: str) -> HTMLResponse:
             "invoice": invoice,
             # The balance still owed, not the face value: a part-paid invoice shows and
             # charges the remainder.
-            "amount_display": format_inr(_balance_paise(invoice)),
+            "amount_display": format_inr(balance_paise),
+            "doors": _door_states(
+                invoice, balance_paise=balance_paise, writes_off=_doors_refuse_visitor(request)
+            ),
             "razorpay_key_id": config.RAZORPAY_KEY_ID,
             # The form constrains what the validators already enforce, and the window is
             # computed here rather than in the browser: the validator compares against this
@@ -1139,6 +1199,20 @@ def verified_operator_key(request: Request) -> str | None:
     return key
 
 
+def operator_key_from_query(request: Request) -> str | None:
+    """The verified operator key, but only if it arrived in the URL's query string.
+
+    A key sent in a header must not be copied into page links or forms: a link carries it
+    into browser history and server logs, which a header never reaches. Anything that writes
+    the key into a URL takes it from here, not from `verified_operator_key`.
+    """
+    key = verified_operator_key(request)
+    if key is None:
+        return None
+    supplied = (request.query_params.get("key", ""), request.query_params.get("api_key", ""))
+    return key if key in (value.strip() for value in supplied) else None
+
+
 def verify_operator_auth(request: Request) -> str:
     """Gate for every route that changes state or dispatches. Fails closed."""
     key = verified_operator_key(request)
@@ -1189,13 +1263,15 @@ class ReviewActionRequest(BaseModel):
 
 
 @app.get("/operator", response_class=HTMLResponse)
-def operator_dashboard(request: Request) -> HTMLResponse:
-    """The operator console. Readable by anyone; only a key holder can act on it.
+def operator_dashboard(request: Request) -> Response:
+    """The operator console. Readable by anyone who has seen the demo; only a key holder can act.
 
     Without a key the page is a read-only view with contact details redacted. Every control
     on it posts to a route behind `verify_operator_auth`, so rendering the buttons to a
     visitor grants nothing; `is_operator` lets the template say so.
     """
+    if (gate := _demo_gate(request)) is not None:
+        return gate
     operator_key = verified_operator_key(request)
     is_operator = operator_key is not None
     # Bounded at the source for everyone, key or not: a window of one row per debtor and a
@@ -1600,14 +1676,41 @@ def get_api_results(
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+def _results_run_view(data: dict[str, Any], *, live_requested: bool) -> dict[str, Any]:
+    """How the results page names who decided: one label for the run, and why live fell short.
+
+    The label is read off the decisions, never off the request. A run asked to be live that ran
+    out of budget partway is "mixed", with the counts, and one that never reached the model is
+    offline. Neither may wear the live label, and "mixed" is not offline either.
+    """
+    summary = data["provenance_summary"]
+    live, offline = summary["live"], summary["offline"]
+    mode = data["live_mode"]
+    if mode == "live":
+        label = "Live Gemini decisions"
+    elif mode == "mixed":
+        label = f"Mixed run: {live} live, {offline} offline"
+    else:
+        label = "Offline stand-in, not a model"
+    notes: list[dict[str, Any]] = []
+    if live_requested and mode != "live":
+        # A fixed rule deciding an account is not a reason the model was missed.
+        for reason, count in summary["offline_reasons"].items():
+            if reason != POLICY_RULE:
+                notes.append({"count": count, "text": demo.OFFLINE_REASONS.get(reason, reason)})
+    return {"mode": mode, "label": label, "notes": notes}
+
+
 @app.get("/results", response_class=HTMLResponse)
 def results_page(
     request: Request,
     seed: int = 42,
     as_of: str = "2026-08-26",
     live_llm: bool = False,
-) -> HTMLResponse:
+) -> Response:
     """Render counterfactual benchmark evaluation dashboard."""
+    if (gate := _demo_gate(request)) is not None:
+        return gate
     # Shape before authorisation; see the note on the JSON endpoint.
     try:
         if as_of:
@@ -1626,24 +1729,34 @@ def results_page(
         logger.exception("Failed to load results page data: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    operator_key = verified_operator_key(request)
+    operator_key = operator_key_from_query(request)
+    # Per row, who decided that archetype. Added here, not in `get_results_data`, so the JSON
+    # endpoint keeps its published shape.
+    matrix = [
+        {
+            **row,
+            "agent_provenance": (
+                demo.provenance_of(row["agent_live"], row["agent_offline_reason"])
+                if row.get("agent_live") is not None
+                else None
+            ),
+        }
+        for row in data["adjudication_matrix"]
+    ]
     return templates.TemplateResponse(
         request,
         "results.html",
         {
             "data": data,
+            "run": _results_run_view(data, live_requested=live_llm),
             "seed": seed,
             "as_of": as_of,
-            # The current template badges "Live LLM (Gemini)" off this flag, so it is the
-            # truth (every model-path decision was live), not the request. A run that fell
-            # back to the stand-in, wholly or partway, must not wear the live badge.
-            "live_llm": data["is_live_llm"],
+            # What was asked for, which the form's checkbox shows. What happened is `run`.
             "live_requested": live_llm,
-            "live_mode": data["live_mode"],
             "portfolio": data["portfolio"],
             "comparative_metrics": data["comparative_metrics"],
             "strategy_distribution": data["strategy_distribution"],
-            "adjudication_matrix": data["adjudication_matrix"],
+            "adjudication_matrix": matrix,
             "operator_key": operator_key,
             # is_operator, live_budget_applies, cap_usd, remaining_usd, daily_cap_usd,
             # daily_remaining_usd, live_available
@@ -1652,6 +1765,303 @@ def results_page(
     )
 
 
+# ---------------------------------------------------------------------------
+# Presentation helpers shared by the pages
+# ---------------------------------------------------------------------------
 
 
+@functools.cache
+def _enum_words() -> dict[str, str]:
+    """Raw enum value to its sentence-case label, read from the one table in _macros.html."""
+    labels = templates.env.get_template("_macros.html").module.LABELS
+    words: dict[str, str] = {}
+    for kind in ("strategy", "state", "action", "dispute"):
+        words.update({value: text for value, text in labels[kind].items() if value.isupper()})
+    return words
 
+
+def plain_enums(text: object) -> str:
+    """Engine free text with raw enum names shown as their sentence-case labels.
+
+    A decision's reasoning, an envelope reason and the benchmark commentary are written by
+    the engine or a model, and they name strategies and states the way the code does:
+    REQUEST_PAYMENT, TDS_UNDERPAID. The label table already says how each should read, so
+    this rewrites them at render time and nothing stored changes. Longest name first with
+    word boundaries, so PAID never matches inside PARTIALLY_PAID.
+    """
+    value = "" if text is None else str(text)
+    words = _enum_words()
+    pattern = re.compile(r"\b(" + "|".join(sorted(map(re.escape, words), key=len, reverse=True)) + r")\b")
+
+    def replace(match: re.Match[str]) -> str:
+        label = words[match.group(1)]
+        before = value[: match.start()].rstrip()
+        if before and not before.endswith((".", "!", "?", ":")) and label[1:2].islower():
+            return label[0].lower() + label[1:]
+        return label
+
+    return pattern.sub(replace, value)
+
+
+def sentence_case(text: object) -> str:
+    """The text with its first letter capitalised and the rest left alone (MSMED stays MSMED)."""
+    value = "" if text is None else str(text)
+    return value[:1].upper() + value[1:]
+
+
+templates.env.filters["plain_enums"] = plain_enums
+templates.env.filters["sentence_case"] = sentence_case
+
+
+# ---------------------------------------------------------------------------
+# App home
+# ---------------------------------------------------------------------------
+
+
+def nav_key_query(request: object) -> str:
+    """`?key=...` for links to the gated pages when a verified operator key is in the URL.
+
+    Only a key that matched `OPERATOR_API_KEY` is echoed, and only one that came in the query:
+    anything else is attacker-controlled text, and a key sent in a header would be written
+    into every link on the page and so into history and logs.
+    """
+    if not isinstance(request, Request):
+        return ""
+    key = operator_key_from_query(request)
+    return f"?key={quote(key, safe='')}" if key else ""
+
+
+templates.env.globals["nav_key_query"] = nav_key_query
+
+
+def live_status(request: object) -> dict[str, object]:
+    """Whether live Gemini is on for this visit, and what is left of the visit's budget.
+
+    For the nav, which shows it on every page. A visitor is "on" when the model is configured
+    and both spend caps still cover one call (`llm.budget_status`). An operator is metered but
+    uncapped, so theirs is on whenever the model is configured and has no remaining figure.
+    Fails to "off": the nav must never be the reason a page does not render.
+    """
+    off: dict[str, object] = {"on": False, "state": "off", "remaining_usd": None}
+    if not isinstance(request, Request):
+        return off
+    try:
+        if verified_operator_key(request) is not None:
+            on = bool(config.GOOGLE_API_KEY and llm.model_chain())
+            return {"on": on, "state": "on" if on else "off", "remaining_usd": None}
+        budget = llm.budget_status(getattr(request.state, "visitor_id", None))
+        on = bool(budget["live_available"])
+        return {"on": on, "state": "on" if on else "off", "remaining_usd": budget["remaining_usd"]}
+    except Exception:
+        logger.exception("could not read the live-model status for the nav")
+        return off
+
+
+templates.env.globals["live_status"] = live_status
+
+
+def _doors_refuse_visitor(request: Request) -> bool:
+    """Whether the pay, promise and dispute doors answer this visitor with HTTP 409.
+
+    Visitor sandboxes switch the doors off for a visitor who has no identity (no cookie
+    secret on the server). Read here so a page can say so up front instead of letting a press
+    find out.
+    """
+    scope = sandbox.current()
+    return scope is not None and scope.sandbox_id is None
+
+
+@app.get("/app", response_class=HTMLResponse)
+def app_home(request: Request) -> Response:
+    """The invoice list and the way into the operator console and the results.
+
+    Rows come through `_lookup_invoice` so a visitor sees their own sandbox's state, not the
+    operator's.
+    """
+    if (gate := _demo_gate(request)) is not None:
+        return gate
+    rows = []
+    for token in demo_tokens():
+        invoice = _lookup_invoice(token)
+        if invoice is not None:
+            rows.append(
+                {"token": token, "amount_display": format_inr(_balance_paise(invoice)), **invoice}
+            )
+    return templates.TemplateResponse(
+        request,
+        "app.html",
+        {
+            "invoices": rows,
+            "ledger": demo.ledger_summary(),
+            "key_query": nav_key_query(request),
+            "writes_off": _doors_refuse_visitor(request),
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# Guided demo
+# ---------------------------------------------------------------------------
+
+# Set when a visitor finishes the demo. A UX gate and nothing more: the cookie is unsigned,
+# anyone can set it by hand, and nothing behind it is secret. It exists so a visitor meets the
+# explanation before the console. Every route that changes state still checks its own access
+# (verify_operator_auth, the sandbox), so forging this cookie opens no door.
+DEMO_DONE_COOKIE = "payuppal_demo_done"
+DEMO_DONE_MAX_AGE = 60 * 60 * 24 * 30
+
+# The pages the demo gate guards. They are also the only places `next` may point: matched
+# exactly, so a scheme, a host, a protocol-relative "//" or a backslash can never get through.
+GATED_PAGES = ("/app", "/operator", "/results")
+DEFAULT_AFTER_DEMO = "/app"
+
+
+def _gated_destination(raw: str | None) -> str:
+    """Where to go after the demo: `raw` if it is one of the gated pages, else the app home."""
+    return raw if raw is not None and raw in GATED_PAGES else DEFAULT_AFTER_DEMO
+
+
+def _demo_gate(request: Request) -> RedirectResponse | None:
+    """303 to the demo for a visitor who has not been through it, else None.
+
+    Called at the top of the three gated page handlers rather than run as middleware, so the
+    pages that must never be gated (`/`, `/demo`, `/r/*`, `/api/*`, `/health`, static files)
+    are outside it by construction and no path-matching list can drift out from under them.
+    An operator key opens the pages without the cookie. Redirects carry only the page path
+    from GATED_PAGES, never the request's own query string or any caller-supplied value.
+    """
+    if request.cookies.get(DEMO_DONE_COOKIE) == "1" or verified_operator_key(request) is not None:
+        return None
+    path = request.url.path
+    target = _gated_destination(path)
+    return RedirectResponse(f"/demo?next={quote(target, safe='/')}", status_code=303)
+
+
+def _demo_case_view(case: demo.DemoCase) -> dict[str, Any]:
+    """The debtor, supplier and invoices as the page shows them. Agent view only."""
+    debtor = case.debtor_view
+    return {
+        "debtor": debtor,
+        "merchant": case.merchant,
+        "value_display": format_inr(debtor["trailing_12m_value_paise"]),
+        "invoices": case.invoices,
+        "invoice_rows": [
+            {
+                "invoice_id": invoice["invoice_id"],
+                "state": invoice["state"],
+                "days_overdue": invoice["days_overdue"],
+                "amount_display": format_inr(invoice["amount_paise"]),
+                "balance_display": format_inr(_balance_paise(invoice)),
+            }
+            for invoice in case.invoices
+        ],
+    }
+
+
+def _demo_run_view(case: demo.DemoCase, run: demo.DemoRun, *, redact: bool) -> dict[str, Any]:
+    """What _demo_result.html renders for one run: the decision, message, log row and label.
+
+    Run through the same contact redaction the operator console applies to a visitor. The
+    demo resolves no contact details, so it changes nothing today; it is here so that a
+    future change which does cannot leak one onto a public page.
+    """
+    decision = run.decision.model_dump(mode="json")
+    ask = run.decision.ask_amount_paise
+    decision["ask_display"] = f"₹{format_inr(ask)}" if ask else "No amount asked"
+    token = demo.resolution_token(case, run.decision)
+    view = {
+        "decision": decision,
+        "message": demo.message_view(run.message),
+        "log_row": run.log_row,
+        "provenance": demo.provenance(run.decision),
+        # Only a page that exists: the link is built by the engine, the token must resolve here.
+        "resolution_token": token if token and _lookup_invoice(token) is not None else None,
+    }
+    return contacts.redact_contacts(view) if redact else view
+
+
+@app.get("/demo", response_class=HTMLResponse)
+def demo_page(
+    request: Request, next_path: str | None = Query(default=None, alias="next")
+) -> HTMLResponse:
+    """The guided demo. Server-rendered end to end; demo.js only steps through it.
+
+    The first paint runs the offline stand-in, which costs no model budget, so a crawler or a
+    page load never spends anything. A live decision is asked for by the page's script when
+    step 2 opens, through /api/demo/decision.
+    """
+    viewer = _viewer_fields(request)
+    case = demo.load_case()
+    context: dict[str, Any] = {
+        "case": None,
+        # Only a destination the gate would have sent here from; anything else is dropped.
+        "next_path": next_path if next_path in GATED_PAGES else None,
+        "live_available": bool(viewer["live_available"]),
+        "writes_off": _doors_refuse_visitor(request),
+    }
+    if case is not None:
+        run = demo.run(case, demo.standin_scope)
+        context.update(
+            case=_demo_case_view(case),
+            envelope=demo.envelope_view(case),
+            run=_demo_run_view(case, run, redact=not viewer["is_operator"]),
+            comparison=demo.comparison(),
+        )
+    return templates.TemplateResponse(request, "demo.html", context)
+
+
+@app.post("/api/demo/decision")
+def demo_decision(request: Request) -> JSONResponse:
+    """Ask for the demo debtor's decision through the visitor's live budget.
+
+    The same model path as /results?live_llm=true: `_live_scope` charges a visitor's budget
+    and the day's cap, and falls back to the offline stand-in, labelled, when either is spent.
+    It decides and drafts and nothing else. No pipeline run, no review-queue entry, no send,
+    and the audit rows go to a scratch log, so a visitor can repeat it without touching shared
+    state. Returns server-rendered panels so a live answer has exactly the shape of the first
+    paint.
+    """
+    case = demo.load_case()
+    if case is None:
+        return JSONResponse({"error": "the seeded ledger is missing"}, status_code=503)
+    viewer = _viewer_fields(request)
+    try:
+        run = demo.run(case, _live_scope(request, viewer))
+    except Exception:
+        logger.exception("the demo decision failed")
+        return JSONResponse({"error": "the demo decision could not be made"}, status_code=500)
+    view = _demo_run_view(case, run, redact=not viewer["is_operator"])
+    panels = templates.env.get_template("_demo_result.html").module
+    # Read after the run, so the figure reflects what this request spent.
+    after = _viewer_fields(request)
+    token = view["resolution_token"]
+    return JSONResponse(
+        {
+            "kind": view["provenance"]["kind"],
+            "decision_html": str(panels.decision_panel(view)),
+            "message_html": str(panels.message_panel(view)),
+            "log_html": str(panels.log_panel(view)),
+            "resolution_path": f"/r/{token}" if token else None,
+            "remaining_usd": after["remaining_usd"],
+            "live_available": after["live_available"],
+        }
+    )
+
+
+@app.post("/demo/enter")
+def demo_enter(request: Request) -> RedirectResponse:
+    """The demo's last step: remember it was finished and go where the visitor was headed."""
+    response = RedirectResponse(
+        _gated_destination(request.query_params.get("next")), status_code=303
+    )
+    response.set_cookie(
+        DEMO_DONE_COOKIE,
+        "1",
+        max_age=DEMO_DONE_MAX_AGE,
+        samesite="lax",
+        path="/",
+        httponly=True,
+        # Like the visitor cookie: Secure only over https, or a local http run never keeps it.
+        secure=_is_https(request),
+    )
+    return response

@@ -23,34 +23,6 @@
     margin: var(--space-3) auto var(--space-7);
   }
 
-  .trust-banner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-4);
-    color: var(--text-muted);
-    font-size: var(--step-label);
-    background: var(--ground-deep);
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius);
-  }
-
-  .trust-banner span,
-  .trust-banner svg {
-    vertical-align: middle;
-  }
-
-  .trust-item {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .trust-item svg {
-    color: var(--settled);
-  }
-
   /* Invoice header */
   .invoice-head {
     text-align: center;
@@ -207,29 +179,48 @@
     width: 100%;
   }
 
+  /* A shut door keeps its place and its button, flat and disabled, and says why in the
+     paragraph where its description would be. */
+  .door--closed .door-icon,
+  .door--closed h2 {
+    color: var(--text-muted);
+  }
+
+  /* Three class-level selectors: the global form rule is input:not():not(), which is as
+     specific as two and would otherwise keep the field looking live. */
+  .door--closed .field input:disabled,
+  .door--closed .field textarea:disabled {
+    color: var(--text-muted);
+    background: transparent;
+    border-style: dashed;
+    cursor: not-allowed;
+  }
+
+  .door > p.door-reason {
+    color: var(--text);
+  }
+
+  .objection-note {
+    margin-top: var(--space-5);
+    text-align: left;
+    font-size: var(--step-dense);
+    line-height: var(--leading-dense);
+  }
+
+  .objection-note p + p {
+    margin-top: var(--space-1);
+    color: var(--text-muted);
+  }
+
   .compliance-note {
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    gap: var(--space-2);
     padding: 0 var(--space-3);
     color: var(--text-muted);
     font-size: var(--step-label);
     line-height: var(--leading-dense);
-  }
-
-  .compliance-note svg {
-    flex-shrink: 0;
-    margin-top: 2px;
+    text-align: center;
   }
 
   @media (max-width: 480px) {
-    .trust-banner {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: var(--space-1);
-    }
-
     .door-header {
       flex-direction: column;
       align-items: flex-start;
@@ -238,17 +229,6 @@
 </style>
 
 <div class="resolution-container">
-  <aside class="trust-banner" aria-label="Portal security verification">
-    <span class="trust-item">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-      <span>Razorpay Verified Enterprise Surface</span>
-    </span>
-    <span class="trust-item">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-      <span>256-bit TLS Encrypted</span>
-    </span>
-  </aside>
-
   <header class="panel invoice-head">
     <h1 class="supplier-name">{{ invoice.supplier }}</h1>
     <div class="invoice-ref">
@@ -296,10 +276,17 @@
         <span class="timeline-label">{{ outcome or 'Resolved' }}{% if outcome %} <span class="sr-only">(Current stage)</span>{% endif %}</span>
       </li>
     </ol>
+
+    {% if invoice.status == 'DISPUTED' %}
+    <div class="callout objection-note" id="objection-note" role="status">
+      <p><strong>Objection on record.</strong>{% if invoice.dispute_category %} Category: {{ LABELS.dispute.get(invoice.dispute_category, invoice.dispute_category) }}.{% endif %}</p>
+      <p>Payment and promise are closed while it is open.{% if invoice.evidence_required %} Documents asked for: {{ invoice.evidence_required }}{% endif %}</p>
+    </div>
+    {% endif %}
   </header>
 
   <!-- Door 1: pay now -->
-  <section class="panel door" id="door-pay" aria-labelledby="pay-heading">
+  <section class="panel door{% if not doors.pay.open %} door--closed{% endif %}" id="door-pay" aria-labelledby="pay-heading">
     <div class="door-header">
       <div class="door-title">
         <div class="door-icon" aria-hidden="true">
@@ -307,15 +294,19 @@
         </div>
         <h2 id="pay-heading">Pay now</h2>
       </div>
-      <span class="plate plate-route">Instant settlement</span>
+      {% if not doors.pay.open %}<span class="plate plate-quiet">Closed</span>{% endif %}
     </div>
-    <p>Settle your balance instantly via UPI (GPay, PhonePe, Paytm), Corporate Netbanking, or Cards. Immediate reconciliation &amp; contact suppression.</p>
-    <button id="pay" class="btn btn-primary btn-lg"><span id="pay-btn-text">Pay ₹{{ amount_display }}</span></button>
+    {% if doors.pay.open %}
+    <p>Pay the balance through Razorpay Checkout.</p>
+    {% else %}
+    <p class="door-reason">{{ doors.pay.reason }}</p>
+    {% endif %}
+    <button id="pay" class="btn btn-primary btn-lg"{% if not doors.pay.open %} disabled{% endif %}><span id="pay-btn-text">Pay ₹{{ amount_display }}</span></button>
     <div id="pay-status" class="status" role="status" aria-live="polite"></div>
   </section>
 
   <!-- Door 2: promise a date -->
-  <section class="panel door" id="door-promise" aria-labelledby="promise-heading">
+  <section class="panel door{% if not doors.promise.open %} door--closed{% endif %}" id="door-promise" aria-labelledby="promise-heading">
     <div class="door-header">
       <div class="door-title">
         <div class="door-icon" aria-hidden="true">
@@ -323,47 +314,56 @@
         </div>
         <h2 id="promise-heading">Promise a date</h2>
       </div>
-      <span class="plate plate-quiet">Pause outreach</span>
+      {% if not doors.promise.open %}<span class="plate plate-quiet">Closed</span>{% endif %}
     </div>
-    <p>Need more time to process? Commit to a specific remittance date. Automated dunning outreach will be paused until your promised date.</p>
+    {% if doors.promise.open %}
+    <p>Need more time? Name the date you will pay. While that date is open, further payment requests are held.</p>
+    {% else %}
+    <p class="door-reason">{{ doors.promise.reason }}</p>
+    {% endif %}
     <div class="action-form">
       <div class="field">
         <label for="promised-date">When will you pay?</label>
-        <input type="date" id="promised-date" min="{{ promise_min }}" max="{{ promise_max }}">
+        <input type="date" id="promised-date" min="{{ promise_min }}" max="{{ promise_max }}"{% if not doors.promise.open %} disabled{% endif %}>
       </div>
-      <button id="promise" class="btn btn-secondary">Submit promise to pay</button>
+      <button id="promise" class="btn btn-secondary"{% if not doors.promise.open %} disabled{% endif %}>Submit promise to pay</button>
     </div>
     <div id="promise-status" class="status" role="status" aria-live="polite"></div>
   </section>
 
   <!-- Door 3: raise a dispute -->
-  <section class="panel door" id="door-dispute" aria-labelledby="dispute-heading">
+  <section class="panel door{% if not doors.dispute.open %} door--closed{% endif %}" id="door-dispute" aria-labelledby="dispute-heading">
     <div class="door-header">
       <div class="door-title">
         <div class="door-icon" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
         </div>
-        <h2 id="dispute-heading">Raise an objection / dispute</h2>
+        <h2 id="dispute-heading">Raise an objection</h2>
       </div>
-      <span class="plate plate-lock">MSMED protected</span>
+      {% if not doors.dispute.open %}<span class="plate plate-quiet">Closed</span>{% elif invoice.status == 'DISPUTED' %}<span class="plate plate-quiet">On record</span>{% endif %}
     </div>
-    <p>Rate discrepancy, damaged goods, or TDS withholding reconciliation? Lodge a structured objection to pause statutory interest and route to triage.</p>
+    {% if not doors.dispute.open %}
+    <p class="door-reason">{{ doors.dispute.reason }}</p>
+    {% elif invoice.status == 'DISPUTED' %}
+    <p>An objection is already on record. Sending another replaces its text.</p>
+    {% else %}
+    <p>A rate difference, damaged goods or TDS withheld? Send the reason. It is recorded, follow-up on this invoice stops, and a person picks it up.</p>
+    {% endif %}
     <div class="action-form">
       <div class="field">
         <div class="field-head">
           <label for="dispute-reason">Reason for dispute</label>
           <span id="char-counter" class="field-count">0 / {{ dispute_reason_max }}</span>
         </div>
-        <textarea id="dispute-reason" rows="3" maxlength="{{ dispute_reason_max }}" aria-describedby="char-counter" placeholder="E.g., 10% TDS deducted under Section 194C, short delivery on PO, pricing discrepancy..."></textarea>
+        <textarea id="dispute-reason" rows="3" maxlength="{{ dispute_reason_max }}" aria-describedby="char-counter" placeholder="For example: 10% TDS deducted under Section 194C, short delivery against the PO, a pricing difference."{% if not doors.dispute.open %} disabled{% endif %}></textarea>
       </div>
-      <button id="dispute" class="btn btn-secondary">Submit objection</button>
+      <button id="dispute" class="btn btn-secondary"{% if not doors.dispute.open %} disabled{% endif %}>Submit objection</button>
     </div>
     <div id="dispute-status" class="status" role="status" aria-live="polite"></div>
   </section>
 
   <footer class="compliance-note">
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-    <span>Actioning any of the above options halts automated follow-up communications. Regulated under MSMED Act 2006 guidelines.</span>
+    Paying, naming a date and raising an objection are each recorded against this invoice.
   </footer>
 </div>
 {% endblock %}
@@ -379,9 +379,10 @@
   const INVOICE_ID = {{ invoice.invoice_id | tojson }};
   const DEBTOR = {{ invoice.debtor | tojson }};
 
+  // ok is true for a success, false for a failure, and null for a plain note.
   function show(id, message, ok) {
     const el = document.getElementById(id);
-    el.className = "status " + (ok ? "ok" : "err");
+    el.className = ok === true ? "status ok" : ok === false ? "status err" : "status";
     el.textContent = message;
   }
 
@@ -401,7 +402,13 @@
       body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || ("Request failed with status " + res.status));
+    if (!res.ok) {
+      const failure = new Error(data.error || ("Request failed with status " + res.status));
+      // The server answers 409 with demo_writes_off when this demo has write actions switched
+      // off. That is a state of the demo, not a fault, so it is shown as a note.
+      failure.writesOff = res.status === 409 && data.demo_writes_off === true;
+      throw failure;
+    }
     return data;
   }
 
@@ -436,8 +443,8 @@
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
             });
-            show("pay-status", "Payment received. Thank you, this invoice is now settled.", true);
-            if (btnTextEl) { btnTextEl.textContent = "Paid & settled"; } else { button.textContent = "Paid & settled"; }
+            show("pay-status", "Payment received. Thank you.", true);
+            if (btnTextEl) { btnTextEl.textContent = "Payment received"; } else { button.textContent = "Payment received"; }
           } catch (err) {
             show("pay-status", "Payment went through but we could not confirm it here. Our team will reconcile it.", false);
             if (btnTextEl) { btnTextEl.textContent = originalText; } else { button.textContent = originalText; }
@@ -455,7 +462,7 @@
 
       checkout.open();
     } catch (err) {
-      show("pay-status", err.message, false);
+      show("pay-status", err.message, err.writesOff ? null : false);
       button.disabled = false;
       if (btnTextEl) { btnTextEl.textContent = originalText; } else { button.textContent = originalText; }
     }
@@ -474,7 +481,7 @@
       await postJSON("/api/promise", { token: TOKEN, promised_date: value });
       show("promise-status", "Noted. We will check back on " + value + ".", true);
     } catch (err) {
-      show("promise-status", err.message, false);
+      show("promise-status", err.message, err.writesOff ? null : false);
     } finally {
       btn.disabled = false;
     }
@@ -494,7 +501,7 @@
         + "\nRequired documentation: " + res.evidence_required;
       show("dispute-status", msg, true);
     } catch (err) {
-      show("dispute-status", err.message, false);
+      show("dispute-status", err.message, err.writesOff ? null : false);
     } finally {
       btn.disabled = false;
     }

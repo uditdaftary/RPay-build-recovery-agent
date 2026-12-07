@@ -16,7 +16,7 @@ from app.operator import (
     queue_for_review,
     set_kill_switch,
 )
-from app.server import app
+from app.server import DEMO_DONE_COOKIE, app
 
 
 class TestOperatorSurface(unittest.TestCase):
@@ -323,11 +323,12 @@ class TestOperatorSurface(unittest.TestCase):
         self.assertEqual(len(get_review_queue()), 0)
 
     def test_unauthorized_operator_access_returns_401(self):
-        unauthed_client = TestClient(app)
+        unauthed_client = TestClient(app, cookies={DEMO_DONE_COOKIE: "1"})
 
-        # GET /operator is a read-only view for visitors
+        # GET /operator is a read-only view for a visitor who has seen the demo
         res = unauthed_client.get("/operator")
         self.assertEqual(res.status_code, 200)
+        self.assertIn("Review-first mode", res.text)
 
         # POST /api/operator/kill-switch
         res = unauthed_client.post("/api/operator/kill-switch", json={"active": True})

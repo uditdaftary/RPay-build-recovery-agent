@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from app.config import business_today
 from app.server import (
+    DEMO_DONE_COOKIE,
     INVOICES,
     _balance_paise,
     _load_invoices,
@@ -49,7 +50,7 @@ def tearDownModule():
 
 class TestUIResponsivenessAndReactiveness(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(app)
+        self.client = TestClient(app, cookies={DEMO_DONE_COOKIE: "1"})
         # `INVOICES` is process-global and the door tests POST to endpoints that mutate
         # it, so the next test in the run inherits whatever this one left behind.
         self._invoice_snapshot = {t: dict(inv) for t, inv in INVOICES.items()}
@@ -152,7 +153,10 @@ class TestUIResponsivenessAndReactiveness(unittest.TestCase):
         matrix_table = soup.find(class_="matrix-table")
         self.assertIsNotNone(matrix_table, ".matrix-table missing")
         table_container = matrix_table.parent
-        self.assertIn("overflow-x", str(table_container.get("style", "")), "Matrix table must be wrapped in overflow-x: auto")
+        # The wrapper scrolls sideways instead of the page; components.css owns the rule.
+        self.assertIn("table-wrap", table_container.get("class", []), "Matrix table must sit in .table-wrap")
+        components = (pathlib.Path(__file__).parent / "app" / "static" / "css" / "components.css").read_text(encoding="utf-8")
+        self.assertRegex(components, r"\.table-wrap\s*\{[^}]*overflow-x:\s*auto")
 
         main_rows = soup.find_all(class_="matrix-row-main")
         detail_rows = soup.find_all(class_="matrix-row-details")
