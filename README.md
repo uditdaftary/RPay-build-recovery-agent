@@ -188,26 +188,32 @@ python -m uvicorn app.server:app --reload --port 8000
 
 | Route | Purpose |
 |---|---|
-| `/` | Landing page and live demo link |
-| `/r/{invoice_id}` | Debtor resolution page: pay, promise or dispute |
-| `/operator` | Review queue, kill switch state, decision log, audit export. Readable by anyone; contact details are redacted without a key |
+| `/` | Landing page, with a link to a live debtor page |
+| `/demo` | Guided demo: six steps on one seeded debtor, each the real output of the engine (the debtor, the envelope's locked strategies, the decision, the drafted message, the debtor's page, the logged decision, and the calendar baseline against the agent). Always reachable |
+| `POST /demo/enter` | The demo's last step. Sets the `payuppal_demo_done` cookie and redirects to `next`, which must be exactly `/app`, `/operator` or `/results` (anything else goes to `/app`) |
+| `POST /api/demo/decision` | The demo's decision, message and log row. The only demo path that reaches the model: it spends the visitor's live budget (an operator is metered, not capped), and it only decides and drafts, in a scratch audit log, with no queue write and no send. Without a live budget the stand-in answers |
+| `/app` | The invoice list and the way into the operator console and the results, on the synthetic seeded ledger. Needs the demo cookie or the operator key |
+| `/r/{invoice_id}` | Debtor resolution page: pay, promise or dispute. A door the invoice's state rules out (settled, disputed, nothing owed), or that the demo has switched off, is shown shut with the reason |
+| `/operator` | Review queue, kill switch state, decision log, audit export. Needs the demo cookie or the operator key. Without a key it is read only and contact details are redacted |
 | `/api/operator/queue`, `/api/operator/export` | The same data as JSON or CSV. Without a key: redacted, the oldest 25 queue items and the newest 500 audit events |
 | `POST /api/operator/kill-switch`, `/approve`, `/reject`, `/api/mandate/simulate-webhook` | Operator actions. Each needs `OPERATOR_API_KEY`; without it they return 401 |
-| `/results` | Benchmark dashboard. `?live_llm=true` asks Gemini, charged to the visitor's budget; any other `seed` or `as_of` needs the operator key |
+| `/results` | Benchmark dashboard. Needs the demo cookie or the operator key. `?live_llm=true` asks Gemini, charged to the visitor's budget; any other `seed` or `as_of` needs the operator key. The badge and each matrix row say whether a live model, the stand-in or a fixed policy rule decided it |
 | `/health` | Health check |
+
+`/app`, `/operator` and `/results` answer 303 to `/demo?next=<page>` until the visitor has finished the demo (the cookie) or sends a verified operator key. That is a UX step so a first visit meets the explanation before the console, not access control: the cookie is unsigned, `/`, `/demo`, `/r/*`, `/api/*`, `/health` and static files are never gated, and every route that changes state keeps its own check. A key is carried onto the nav links only when it came in the URL query, never from a header.
 
 ### Visitor mode
 
-The site is meant to be opened by anyone with the link. A visitor without the operator key can read everything the operator sees, minus contact details, and can change nothing the operator sees.
+The site is meant to be opened by anyone with the link. After the guided demo, a visitor without the operator key can read everything the operator sees, minus contact details, and can change nothing the operator sees.
 
 On the resolution page a visitor can pay (Razorpay test mode), promise a date or raise a dispute. Each visitor's actions land in their own sandbox, keyed by the signed visitor cookie described below. A visitor sees the seeded ledger plus their own changes, never another visitor's and never the operator's. Their audit rows are kept out of the operator's log, and the agent never reads them. A payment still settles through the webhook: `create-order` records which sandbox owns the order, and the webhook credits that sandbox only. Sandboxes expire after 7 days. Each one holds at most 500 audit rows and 25 orders; past either limit the page's buttons return 429. With the operator key, the same endpoints act on the real state.
 
-Live model decisions are open to visitors too, with a spend limit. Each visitor gets a random id in a signed, `HttpOnly`, `SameSite=Lax` cookie. Every live call reserves its worst-case cost before it is made: the prompt's byte length plus the output ceiling (which includes thinking tokens), at the model's price. It then settles to the billed usage. A visitor is capped at USD 0.15 for the cookie's lifetime, and all visitors together at USD 1.00 per UTC day. Once a reservation is refused, the rest of that run is answered by the deterministic stand-in.
+Live model decisions are open to visitors too, with a spend limit, through `/api/results?live_llm=true` and the guided demo's `POST /api/demo/decision`. Each visitor gets a random id in a signed, `HttpOnly`, `SameSite=Lax` cookie. Every live call reserves its worst-case cost before it is made: the prompt's byte length plus the output ceiling (which includes thinking tokens), at the model's price. It then settles to the billed usage. A visitor is capped at USD 0.15 for the cookie's lifetime, and all visitors together at USD 1.00 per UTC day. Once a reservation is refused, the rest of that run is answered by the deterministic stand-in.
 
 Visitor live mode turns itself off, logging why, rather than run unsafely:
 
 - Without `DATABASE_URL` the spend ledger would live in each process, so on serverless every instance would get its own daily cap. Visitor runs get the stand-in, labelled `budget_ledger_unavailable`, unless `LIVE_LLM_ALLOW_EPHEMERAL_BUDGET=1` opts in for local development.
-- Without `VISITOR_COOKIE_SECRET` no visitor can be identified, so none can be charged. Visitor runs get the stand-in, labelled `visitor_identity_unavailable`. Without an identity there is no sandbox either, so a visitor's pay, promise and dispute return 409 with a message saying so; the resolution page still renders and the webhook still settles operator orders.
+- Without `VISITOR_COOKIE_SECRET` no visitor can be identified, so none can be charged. Visitor runs get the stand-in, labelled `visitor_identity_unavailable`. Without an identity there is no sandbox either, so a visitor's pay, promise and dispute return 409 with a message saying so; the resolution page still renders, with every door shut and the reason shown, and the webhook still settles operator orders.
 - A run stops going live at `LIVE_LLM_RUN_DEADLINE_SECONDS` (45, under the 60 s function limit in `vercel.json`). No model attempt starts unless it would time out first. The rest of the run is labelled `deadline`.
 
 An operator with the key is never capped, so a demo cannot be cut off by visitor spend. Each operator call's billed cost is logged instead.
@@ -245,7 +251,8 @@ app/disputes.py        dispute classification and statutory clock reset
 app/baseline.py        calendar dunning baseline
 app/ledger.py          seeded synthetic ledger generator and fingerprint
 app/audit.py, store.py append-only audit log; optional Postgres persistence
-app/server.py          FastAPI routes, Razorpay webhook, resolution page
+app/server.py          FastAPI routes, Razorpay webhook, resolution page, demo gate
+app/demo.py            guided demo: one seeded debtor through the real engine, provenance labels
 run_experiment.py      agent vs baseline evaluation harness
 run_ablation.py        live vs stand-in vs envelope-only ablation runner and scorer
 ABLATION.md            ablation design, expectation, results and limitations
