@@ -367,19 +367,21 @@ def decide_for_debtor(
         "max_ask_paise": collectible_paise,
     }
 
+    # ensure_ascii=False: the default would send the rupee sign as a six-character escape,
+    # which the model can copy verbatim into reasoning shown to operators and visitors.
     user_prompt = f"""Evaluate debtor for recovery action as of {as_of_date}:
 
 DEBTOR PROFILE:
-{json.dumps(debtor_context, indent=2)}
+{json.dumps(debtor_context, indent=2, ensure_ascii=False)}
 
 OPEN INVOICES ({len(invoices)}):
-{json.dumps(invoice_summaries, indent=2)}
+{json.dumps(invoice_summaries, indent=2, ensure_ascii=False)}
 
 MERCHANT / SUPPLIER:
-{json.dumps(merchant_summary, indent=2)}
+{json.dumps(merchant_summary, indent=2, ensure_ascii=False)}
 
 HARD POLICY ENVELOPE (STRICT BOUNDARIES):
-{json.dumps(envelope_summary, indent=2)}
+{json.dumps(envelope_summary, indent=2, ensure_ascii=False)}
 
 Return your structured decision according to the schema. Ensure strategy is one of: {envelope_summary['permitted_strategies']}.
 """

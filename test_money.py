@@ -7,12 +7,15 @@ money on their own.
 
 from __future__ import annotations
 
+import json
 import re
 
 from fastapi.testclient import TestClient
 
-from app.ledger import ASCII_RUPEE_SIGN, format_inr
+from app import llm
+from app.ledger import ASCII_RUPEE_SIGN, LEDGER_PATH, format_inr
 from app.server import DEMO_DONE_COOKIE, app
+from app.strategist import decide_for_debtor
 
 # Three digits, comma, three digits: Western grouping of a figure of seven digits or more.
 WESTERN_GROUPING = re.compile(r"\d{1,3},\d{3},\d{3}")
@@ -57,3 +60,25 @@ def test_results_page_and_api_use_indian_grouping() -> None:
         _assert_indian_money(case["baseline_action"], f"{case['debtor_id']} baseline action")
         _assert_indian_money(case["agent_action"], f"{case['debtor_id']} agent action")
         _assert_indian_money(case["rationale"], f"{case['debtor_id']} rationale")
+
+
+def test_model_prompt_carries_the_rupee_sign_unescaped() -> None:
+    """json.dumps escapes non-ASCII by default, and the model copies what it is shown."""
+    ledger = json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
+    debtor = next(d for d in ledger["debtors"] if not d["opted_out"])
+    invoices = [i for i in ledger["invoices"] if i["debtor_id"] == debtor["debtor_id"]]
+    merchant = next(m for m in ledger["merchants"] if m["merchant_id"] == debtor["merchant_id"])
+    answer = json.dumps({"strategy": "WAIT", "channel": "none", "reasoning": "stub"})
+
+    prompts: list[str] = []
+
+    def capture(prompt: str, **_kwargs: object) -> str:
+        prompts.append(prompt)
+        return answer
+
+    with llm.override_complete(capture):
+        decide_for_debtor(debtor, invoices, merchant)
+
+    assert len(prompts) == 1, "the debtor never reached the model, so the prompt was not built"
+    assert "₹" in prompts[0]
+    assert "\\u20b9" not in prompts[0]
