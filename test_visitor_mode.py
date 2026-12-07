@@ -26,7 +26,7 @@ from app import audit, config, llm, store
 from app.envelope import Channel, Language, Tone
 from app.messages import DraftedMessage
 from app.operator import _REVIEW_QUEUE, is_kill_switch_active, queue_for_review, set_kill_switch
-from app.server import VISITOR_COOKIE, app
+from app.server import DEMO_DONE_COOKIE, VISITOR_COOKIE, app
 from run_experiment import _deterministic_mock_llm, run_experiment
 
 OPERATOR_KEY = "visitor-mode-operator-key"
@@ -110,6 +110,8 @@ PUBLIC_POSTS = {
     "/api/razorpay/webhook",  # signature-verified webhook
     "/api/promise",  # debtor door
     "/api/dispute",  # debtor door
+    "/api/demo/decision",  # guided demo; model spend goes through the visitor budget
+    "/demo/enter",  # guided demo; sets a UX cookie and redirects to a fixed page
 }
 
 
@@ -281,7 +283,7 @@ def test_the_visitor_export_is_bounded_to_the_newest_events():
 def test_the_visitor_queue_is_bounded_and_counted():
     for n in range(30):
         _queue_item(debtor_id=f"DEB-{300 + n}")
-    client = TestClient(app)
+    client = TestClient(app, cookies={DEMO_DONE_COOKIE: "1"})
 
     visitor = client.get("/api/operator/queue").json()
     assert (len(visitor["queue"]), visitor["queue_total"], visitor["queue_limit"]) == (25, 30, 25)
@@ -660,3 +662,67 @@ def test_a_visitor_written_dispute_reason_is_redacted_in_the_export(monkeypatch)
     export = TestClient(app).get("/api/operator/export").text
     assert "1234 5678" not in export and "buyer.example" not in export
     assert "Short delivery" in export
+
+
+# ------------------------------------------------- the results page names who decided
+
+
+def _results_page(path: str = "/results?live_llm=true"):
+    from bs4 import BeautifulSoup
+
+    response = TestClient(app, cookies={DEMO_DONE_COOKIE: "1"}).get(path)
+    assert response.status_code == 200
+    return BeautifulSoup(response.text, "html.parser"), response.text
+
+
+def test_a_mixed_run_wears_a_mixed_badge_and_a_label_on_every_row(monkeypatch, fake_model):
+    monkeypatch.setattr(config, "LIVE_LLM_MAX_OUTPUT_TOKENS", 1_000)
+    _caps(monkeypatch, visitor=60_000, daily=10_000_000)
+
+    soup, text = _results_page()
+    badge = soup.find(id="run-provenance").get_text(strip=True)
+    live_calls = len(fake_model.calls)
+    assert badge.startswith("Mixed run: ") and f"{live_calls} live" in badge
+    assert "mock" not in text.lower()
+    # Each archetype says who decided it, and a mixed run shows both kinds.
+    kinds = {el["data-provenance"] for el in soup.select("[data-provenance]")}
+    assert {"live", "offline"} <= kinds
+    # Why the live request fell short, in a sentence, with the count.
+    notes = soup.select_one(".run-notes").get_text(" ", strip=True)
+    assert "Your live budget is used up" in notes
+    # The request is honoured on the form, not the outcome.
+    assert soup.find(id="input-live-llm").has_attr("checked")
+
+
+def test_an_offline_run_says_so_and_has_no_notes_when_live_was_not_asked_for():
+    soup, text = _results_page("/results")
+    assert soup.find(id="run-provenance").get_text(strip=True) == "Offline stand-in, not a model"
+    assert "mock" not in text.lower()
+    assert soup.select_one(".run-notes") is None
+    assert not soup.find(id="input-live-llm").has_attr("checked")
+    # The one archetype a fixed rule decides says so rather than claiming a stand-in.
+    assert "Policy rule" in {el.get_text(strip=True) for el in soup.select("[data-provenance]")}
+
+
+def test_the_evaluation_form_and_reset_link_carry_a_verified_key(monkeypatch):
+    # Issue 42: the form dropped ?key=, so a key holder's non-default seed came back 401.
+    monkeypatch.setenv("OPERATOR_API_KEY", "results-key")
+    soup, _ = _results_page("/results?key=results-key&seed=7")
+    form = soup.find(id="eval-form")
+    fields = {i["name"]: i.get("value") for i in form.find_all("input") if i.get("name")}
+    assert fields["key"] == "results-key" and fields["seed"] == "7"
+    reset = next(a for a in soup.find_all("a") if a.get_text(strip=True).startswith("Reset"))
+    assert "key=results-key" in reset["href"]
+
+    # Submitting the form exactly as the browser would still reaches the page.
+    submitted = {name: value for name, value in fields.items() if value is not None}
+    resubmit = TestClient(app).get("/results", params=submitted, follow_redirects=False)
+    assert resubmit.status_code == 200
+
+
+def test_the_evaluation_form_carries_no_key_for_a_visitor_or_a_forged_one(monkeypatch):
+    monkeypatch.setenv("OPERATOR_API_KEY", "results-key")
+    for path in ("/results", "/results?key=not-the-key"):
+        soup, text = _results_page(path)
+        assert soup.find(id="eval-form").find("input", attrs={"name": "key"}) is None
+        assert "not-the-key" not in text

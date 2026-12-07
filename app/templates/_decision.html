@@ -1,0 +1,35 @@
+{#
+  One decision as the decision log shows it: strategy, action class, confidence, the reasoning
+  and every alternative the agent rejected. The operator console renders its audit trail with
+  this macro, and the guided demo renders the row its own run wrote with the same one, so the
+  two cannot drift apart. `d` is a `decision.made` audit row.
+
+  No headings in here: the page that includes it owns the outline.
+#}
+{% from "_macros.html" import strategy_plate, label %}
+
+{% macro decision_node(d) %}
+<div class="timeline-node">
+  <div class="timeline-marker{% if d.strategy == 'WAIT' %}{% elif d.review_required %} is-review{% else %} is-sent{% endif %}" aria-hidden="true"></div>
+  <div class="node-head">
+    <div class="node-title">
+      <strong>{{ d.debtor_name or d.debtor_id }}</strong>
+      {{ strategy_plate(d.strategy) }}
+      <span class="plate plate-quiet">{{ label('action', d.action_class) }}</span>
+      {% if d.confidence is not none %}
+      <span class="chip">{{ (d.confidence * 100) | round(0) | int }}% confidence</span>
+      {% endif %}
+    </div>
+    <span class="node-time tabular" title="{{ d.ts }}">{{ d.ts[:16] | replace("T", " ") }} UTC</span>
+  </div>
+  <div class="node-reasoning">{{ d.reasoning | plain_enums }}</div>
+  {% for r in d.rejected_actions %}
+  <div class="node-rejected">Rejected <strong>{{ label('strategy', r.strategy) }}</strong>: {{ r.reason | plain_enums }}</div>
+  {% endfor %}
+  <div class="node-meta">
+    <span class="chip">Channel: {{ label('channel', d.channel) }}</span>
+    <span class="chip">Language: {{ label('language', d.language) }}</span>
+    <span class="chip">Tone: {{ label('tone', d.tone) }}</span>
+  </div>
+</div>
+{% endmacro %}

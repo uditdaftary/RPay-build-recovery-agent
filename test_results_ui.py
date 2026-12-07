@@ -4,12 +4,13 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app.server import app
+from app.server import DEMO_DONE_COOKIE, app
 
 
 class TestResultsUIAndAPI(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(app)
+        # The gated pages send a visitor who has not seen the demo to /demo.
+        self.client = TestClient(app, cookies={DEMO_DONE_COOKIE: "1"})
 
     def test_get_api_results_structure_and_metrics(self):
         response = self.client.get("/api/results?seed=42")
@@ -87,7 +88,7 @@ class TestResultsUIAndAPI(unittest.TestCase):
         self.assertIn("Hard-case adjudication matrix", body)
         self.assertIn("Kaveri Textiles", body)
         self.assertIn("Silverline Interiors", body)
-        self.assertIn("Operator console", body)
+        self.assertIn('href="/operator"', body)
 
     def test_get_api_results_invalid_as_of_returns_400(self):
         response = self.client.get("/api/results?as_of=invalid-date")
