@@ -209,6 +209,12 @@ class TestResultsPageHonesty(unittest.TestCase):
             "counterfactual",
             "archetype",
             "adjudication",
+            "aggressive",
+            "humiliating",
+            "abrasive",
+            "intelligent",
+            "seamless",
+            "Strictly",
             "1.46L",  # a figure the template wrote by hand, not one the run computed
         ):
             self.assertNotIn(phrase, text, phrase)
