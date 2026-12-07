@@ -581,7 +581,7 @@ _DEFAULT_ADJUDICATION_CASES: list[dict[str, Any]] = [
         # set here would collapse the third gate condition back to "did not escalate".
         "expected_agent_strategies": {"RECONCILE"},
         "mechanism_check": _vip_protection_mechanism,
-        "rationale": "Exposure is under 5% of a Rs 8.4 Cr trailing-12-month account, so the envelope bars escalation; Agent reconciles the TDS component rather than dunning a strategic buyer, Baseline escalates blind to account value.",
+        "rationale": "Exposure is under 5% of a ₹8.4 Cr trailing-12-month account, so the envelope bars escalation; Agent reconciles the TDS component rather than dunning a strategic buyer, Baseline escalates blind to account value.",
         "verdict": "Agent Win (Protects a high-value account the baseline would escalate)",
     },
     {

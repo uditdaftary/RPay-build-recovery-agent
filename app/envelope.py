@@ -24,6 +24,7 @@ from app.ledger import (
     STATUTORY_WINDOW_WRITTEN_DAYS,
     InvoiceState,
     Merchant,
+    format_inr,
     msmed_eligible,
 )
 
@@ -327,8 +328,8 @@ def evaluate_envelope(
                 excluded,
                 action_classes,
                 Strategy.ESCALATE,
-                f"exposure (Rs {collectible_paise // 100:,}) is under {vip_exposure_ratio:.0%} "
-                f"of trailing 12M value (Rs {ttm_value // 100:,}); escalation prohibited to "
+                f"exposure ({format_inr(collectible_paise)}) is under {vip_exposure_ratio:.0%} "
+                f"of trailing 12M value ({format_inr(ttm_value)}); escalation prohibited to "
                 "preserve relationship",
             )
 
@@ -374,7 +375,7 @@ def evaluate_envelope(
     # own promise is the fastest way to lose the relationship the promise just bought.
     if past.active_promise_date is not None:
         committed = (
-            f" for {past.active_promise_amount_paise // 100:,} rupees"
+            f" for {format_inr(past.active_promise_amount_paise)}"
             if past.active_promise_amount_paise
             else ""
         )

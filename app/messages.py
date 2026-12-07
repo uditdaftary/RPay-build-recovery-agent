@@ -12,7 +12,7 @@ from typing import Any
 
 from app import audit
 from app.envelope import Channel, Language, Strategy, Tone
-from app.ledger import invoice_collectible_paise
+from app.ledger import format_inr, invoice_collectible_paise
 from app.statute import (
     DEFAULT_RBI_BANK_RATE_PCT,
     STATUTORY_RATE_MULTIPLIER,
@@ -41,10 +41,6 @@ class DraftedMessage:
 def validate_and_sanitize_copy(text: str) -> tuple[bool, str | None]:
     """Check message copy against prohibited anti-dark-pattern phrases."""
     return validate_section_43b_h_copy(text)
-
-
-def _format_inr_rupees(paise: int) -> str:
-    return f"Rs {paise // 100:,}"
 
 
 def _statutory_due_date(invoice: dict[str, Any], as_of: date) -> date:
@@ -125,7 +121,7 @@ def draft_message_for_decision(
 
     invoice_ids = ", ".join(i.get("invoice_id", "") for i in invoices if "invoice_id" in i) if invoices else ""
     ask_paise = decision.ask_amount_paise if decision.ask_amount_paise is not None else sum(i.get("amount_paise", 0) for i in invoices)
-    ask_display = _format_inr_rupees(ask_paise)
+    ask_display = format_inr(ask_paise)
 
     subject = ""
     body = ""
@@ -241,8 +237,8 @@ def draft_message_for_decision(
             # date under s.15. The principal demanded stays the envelope-approved ask, which
             # may already carry a clamp; the interest is what the balances actually accrued.
             accrued_interest_paise, annual_rate_pct = _accrued_section_16_interest(invoices, as_of)
-            interest_disp = _format_inr_rupees(accrued_interest_paise)
-            total_payable_disp = _format_inr_rupees(ask_paise + accrued_interest_paise)
+            interest_disp = format_inr(accrued_interest_paise)
+            total_payable_disp = format_inr(ask_paise + accrued_interest_paise)
 
             if is_hinglish:
                 subject = f"Formal Statutory Notice: Section 15/16 MSMED Act - Invoices {invoice_ids}"

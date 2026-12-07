@@ -42,7 +42,14 @@ from app.envelope import (
     Strategy,
     evaluate_envelope,
 )
-from app.ledger import LEDGER_PATH, InvoiceState, Merchant, UdyamActivity, agent_view
+from app.ledger import (
+    LEDGER_PATH,
+    InvoiceState,
+    Merchant,
+    UdyamActivity,
+    agent_view,
+    format_inr,
+)
 from app.strategist import decide_for_debtor, run_strategist_batch
 
 RUN_LIVE_LLM_CHECKS = os.getenv("RUN_LIVE_LLM_CHECKS") == "1"
@@ -1181,6 +1188,10 @@ def test_ask_is_clamped_into_the_authorised_band() -> None:
         )
         assert decision.ask_amount_paise == floor, f"{label} was not clamped up to the floor"
         assert decision.review_required, f"{label} was not flagged for review"
+        # The clamp note is read by the merchant and shown in the results matrix, so its
+        # figures take the same Indian grouping as every other surface.
+        assert format_inr(floor) in decision.reasoning, f"{label}: floor not Indian-formatted"
+        assert "Rs " not in decision.reasoning, f"{label}: reasoning still writes 'Rs '"
 
     # Above the collectible balance is the mirror offence: demanding money already paid.
     with stub_llm(_decision_payload("NEGOTIATE_PARTIAL", collectible * 10)):

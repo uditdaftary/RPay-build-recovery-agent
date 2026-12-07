@@ -19,6 +19,7 @@ from typing import Any
 from app import audit, store
 from app.channels import dispatch_message
 from app.contacts import redact_contacts
+from app.ledger import format_inr
 from app.messages import DraftedMessage
 
 _OPERATOR_LOCK = threading.Lock()
@@ -87,7 +88,7 @@ def queue_for_review(
             "debtor_name": debtor_name,
             "strategy": strategy,
             "ask_amount_paise": ask_amount_paise,
-            "ask_amount_display": f"Rs {ask_amount_paise // 100:,}",
+            "ask_amount_display": format_inr(ask_amount_paise),
             "reasoning": reasoning,
             "channel": draft.channel.value,
             "language": draft.language.value,
