@@ -350,3 +350,27 @@ def test_the_pay_door_shows_one_plain_line_and_frees_the_button_after_it(client)
     # The button is freed after the line, in the same catch, never before.
     assert "button.disabled = false" in script.split(line)[1].split("});")[0]
     assert "razorpay rejected" not in script
+
+
+# ----------------------------------------------- the redraw never reopens Pay behind a payment
+
+
+def test_a_redraw_may_only_disable_pay_while_an_order_is_in_flight_or_a_payment_is_confirmed(client):
+    """The server renders Pay open until the webhook settles, so copying that state across
+    after a promise would reopen Pay under "Payment received" and allow a second order. The
+    suite runs no JavaScript, so the script's logic is pinned here and exercised in a browser."""
+    script = client.get(f"/r/{demo_tokens()[0]}").text
+    assert "const payGuard = { inFlight: false, confirmed: false };" in script
+    # The redraw leaves an enabled twin alone while the guard is up, and still lets it disable.
+    assert 'if (control.id === "pay" && !payMayOpen() && !twin.disabled) return;' in script
+    assert script.index('control.id === "pay" && !payMayOpen()') < script.index("control.disabled = twin.disabled;")
+    # Raised on the click, before anything is awaited.
+    click = script.split('getElementById("pay").addEventListener("click"')[1]
+    assert click.index("payGuard.inFlight = true;") < click.index('postJSON("/api/create-order"')
+    # Made permanent when the checkout hands over a payment, before verify is asked.
+    handler = click.split("handler: async (response) => {")[1]
+    assert handler.index("payGuard.confirmed = true;") < handler.index('postJSON("/api/verify-payment"')
+    # Released only on a dismiss, a failed payment or a failure to start; never `confirmed`.
+    assert script.count("payGuard.inFlight = false;") == 3
+    assert "payGuard.confirmed = false" not in script
+    assert "if (payGuard.confirmed) return;" in script.split("ondismiss: () => {")[1].split("},")[0]
