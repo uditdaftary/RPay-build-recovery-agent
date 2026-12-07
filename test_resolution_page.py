@@ -141,3 +141,16 @@ def test_the_page_treats_a_writes_off_refusal_as_a_note_not_an_error(client):
     # The 409 the server sends when write actions are off, and the neutral status it maps to.
     assert "demo_writes_off" in script and "writesOff" in script
     assert 'err.writesOff ? null : false' in script
+
+
+@pytest.mark.parametrize(
+    ("days", "tier"),
+    [(5, "plate-quiet"), (15, "plate-quiet"), (16, ""), (45, ""), (46, "plate-emphatic"), (200, "plate-emphatic")],
+)
+def test_overdue_age_is_never_amber_or_red(days, tier):
+    # Amber is the lit route and red is Escalate; a number of days is neither.
+    html = server.templates.get_template("_macros.html").module.aging_plate(days)
+    classes = BeautifulSoup(str(html), "html.parser").span["class"]
+    assert set(classes) - {"plate"} == ({tier} if tier else set())
+    assert not {c for c in classes if "route" in c or "signal" in c}
+    assert f"{days} days overdue" in str(html)

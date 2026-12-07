@@ -239,14 +239,7 @@
     <div class="amount-label">Outstanding payable balance</div>
     <div class="amount-plate"><span class="plate plate-brass plate-xl">₹{{ amount_display }}</span></div>
 
-    {% set overdue_days = invoice.days_overdue|int %}
-    {% if overdue_days < 15 %}
-      {{ aging_plate('low', overdue_days ~ ' days overdue') }}
-    {% elif overdue_days <= 45 %}
-      {{ aging_plate('mid', overdue_days ~ ' days overdue') }}
-    {% else %}
-      {{ aging_plate('high', overdue_days ~ ' days overdue') }}
-    {% endif %}
+    {{ aging_plate(invoice.days_overdue | int) }}
 
     <!-- Lifecycle timeline -->
     {% set outcome = LABELS.outcome.get(invoice.status) %}

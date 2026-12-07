@@ -92,12 +92,15 @@
 {%- endmacro %}
 
 {# Invoice lifecycle state. A status plate like the strategy plates: dark fill, brass frame,
-   and the label carries the state. Only the aging plate below is a severity ramp. #}
+   and the label carries the state. The aging plate below is the one ramp, and it has no hue. #}
 {% macro state_plate(status) -%}
   <span class="plate plate-frame">{{ label('state', status) }}</span>
 {%- endmacro %}
 
-{# Aging ramps by how lit the plate is: quiet, outlined amber, solid amber. #}
-{% macro aging_plate(level, text) -%}
-  <span class="plate {{ {'low': 'plate-quiet', 'mid': 'plate-route', 'high': 'plate-route-solid'}.get(level, 'plate-quiet') }}">{{ text }}</span>
+{# How long an invoice has been overdue, by tier: quiet to 15 days, neutral to 45, then the same
+   plate in brighter text and edge. A number is not a decision, so no tier is amber (that is the
+   lit route) or red (Escalate and locked things). One set of thresholds for every page. #}
+{% macro aging_plate(days) -%}
+  {%- set tier = 'plate-quiet' if days <= 15 else ('' if days <= 45 else 'plate-emphatic') -%}
+  <span class="plate {{ tier }}">{{ days }} days overdue</span>
 {%- endmacro %}
