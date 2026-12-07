@@ -124,6 +124,23 @@ def test_offline_figures_equal_what_results_serves(context):
     assert offline["matrix_agent_wins"] == sum(v.startswith("Agent Win") for v in verdicts)
 
 
+def test_the_tally_bars_are_meters_carrying_the_counts(page, context):
+    """The bars are native meters, not inline widths, and each names its count for a screen reader."""
+    offline = context["offline"]
+    meters = page.select(".tally__bar")
+    assert len(meters) == 2 * len(context["levers"])
+    assert all(meter.name == "meter" and meter.get("style") is None for meter in meters)
+    served = [int(meter["value"]) for meter in meters]
+    expected = [
+        offline[f"{who}_distribution"].get(lever["strategy"], 0)
+        for lever in context["levers"]
+        for who in ("calendar", "agent")
+    ]
+    assert served == expected
+    assert all(int(meter["max"]) == offline["debtors"] for meter in meters)
+    assert all(f"{meter['value']} of {offline['debtors']} debtors" in meter["aria-label"] for meter in meters)
+
+
 def test_the_calendar_claims_hold_on_the_seeded_book(context):
     """The problem copy names four kinds of buyer and says every oldest invoice is past day 30."""
     ledger = generate(seed=home.SEED)

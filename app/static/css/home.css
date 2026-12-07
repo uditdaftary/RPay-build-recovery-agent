@@ -851,14 +851,38 @@
   font-weight: var(--weight-strong);
 }
 
+/* A native meter carries the share, so no width is written inline. appearance: none is what
+   lets the browser-specific parts below take a colour. */
 .tally__bar {
   display: block;
+  width: 100%;
   height: 4px;
-  margin: var(--space-1) 0 0 auto;
+  margin: var(--space-1) 0 0;
+  border: 0;
+  background: var(--hairline);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.tally__bar::-webkit-meter-bar {
+  height: 4px;
+  border: 0;
+  background: var(--hairline);
+}
+
+.tally__bar::-webkit-meter-optimum-value {
   background: var(--edge);
 }
 
-.tally__bar--agent {
+.tally__bar--agent::-webkit-meter-optimum-value {
+  background: var(--route);
+}
+
+.tally__bar::-moz-meter-bar {
+  background: var(--edge);
+}
+
+.tally__bar--agent::-moz-meter-bar {
   background: var(--route);
 }
 

@@ -260,8 +260,8 @@ Permitted by the frame. Press to pull the lever.
           {% set agent_n = offline.agent_distribution.get(lever.strategy, 0) %}
           <tr>
             <th scope="row">{{ strategy_plate(lever.strategy) }}</th>
-            <td class="num"><span class="tally__count">{{ calendar_n }}</span><span class="tally__bar" style="width: {{ (calendar_n * 100 / offline.debtors) | round(1) }}%"></span></td>
-            <td class="num"><span class="tally__count">{{ agent_n }}</span><span class="tally__bar tally__bar--agent" style="width: {{ (agent_n * 100 / offline.debtors) | round(1) }}%"></span></td>
+            <td class="num"><span class="tally__count">{{ calendar_n }}</span><meter class="tally__bar" min="0" max="{{ offline.debtors }}" value="{{ calendar_n }}" aria-label="Calendar, {{ label('strategy', lever.strategy) }}: {{ calendar_n }} of {{ offline.debtors }} debtors"></meter></td>
+            <td class="num"><span class="tally__count">{{ agent_n }}</span><meter class="tally__bar tally__bar--agent" min="0" max="{{ offline.debtors }}" value="{{ agent_n }}" aria-label="Agent, {{ label('strategy', lever.strategy) }}: {{ agent_n }} of {{ offline.debtors }} debtors"></meter></td>
           </tr>
           {% endfor %}
         </tbody>
