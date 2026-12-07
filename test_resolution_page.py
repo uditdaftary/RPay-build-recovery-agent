@@ -341,9 +341,12 @@ def test_a_refusal_that_is_the_debtors_state_is_not_called_a_payment_fault(clien
 def test_the_pay_door_shows_one_plain_line_and_frees_the_button_after_it(client):
     script = client.get(f"/r/{demo_tokens()[0]}").text
     line = 'show("pay-status", "Payment could not start. Try again in a minute.", false);'
-    assert line in script
-    assert "console.error(" in script.split("err.paymentUnavailable")[1].split(line)[0]
-    # The button comes back after the line is on screen, never before.
-    after_line = script.split(line)[1]
-    assert after_line.index("button.disabled = false") < after_line.index("});")
+    # Only a refusal the debtor can act on keeps the server's own words; every other failure
+    # (gateway, network, a checkout script that did not load) is the plain line and the console.
+    assert "if (err.writesOff || err.refusal)" in script
+    failure_branch = script.split("if (err.writesOff || err.refusal)")[1].split("button.disabled = false")[0]
+    assert "console.error(" in failure_branch and line in failure_branch
+    assert failure_branch.index("console.error(") < failure_branch.index(line)
+    # The button is freed after the line, in the same catch, never before.
+    assert "button.disabled = false" in script.split(line)[1].split("});")[0]
     assert "razorpay rejected" not in script

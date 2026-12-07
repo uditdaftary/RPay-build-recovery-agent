@@ -430,9 +430,10 @@
       // The server answers 409 with demo_writes_off when this demo has write actions switched
       // off. That is a state of the demo, not a fault, so it is shown as a note.
       failure.writesOff = res.status === 409 && data.demo_writes_off === true;
-      // The gateway, not the debtor, is why this failed (see create_order). Its own wording is
-      // for the console only.
-      failure.paymentUnavailable = data.payment_unavailable === true;
+      // A refusal the debtor can act on (already settled, nothing to collect, session full) is a
+      // 4xx the server wrote for them. A gateway failure is flagged by create_order and also
+      // arrives as a 400, so the flag is what tells the two apart.
+      failure.refusal = res.status < 500 && data.payment_unavailable !== true;
       throw failure;
     }
     return data;
@@ -537,11 +538,13 @@
 
       checkout.open();
     } catch (err) {
-      if (err.paymentUnavailable) {
-        console.error("could not start the payment:", err.message);
-        show("pay-status", "Payment could not start. Try again in a minute.", false);
-      } else {
+      if (err.writesOff || err.refusal) {
         show("pay-status", err.message, err.writesOff ? null : false);
+      } else {
+        // Anything else is not the debtor's to act on: the gateway, the network, or a checkout
+        // script that did not load. One plain line on the page, the raw error in the console.
+        console.error("could not start the payment:", err);
+        show("pay-status", "Payment could not start. Try again in a minute.", false);
       }
       // After the message is on screen, so a press cannot land before the debtor has read why.
       button.disabled = false;
