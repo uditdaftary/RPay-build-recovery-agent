@@ -641,8 +641,7 @@
   {% set total_evaluated = comparative_metrics.total_evaluated_debtors | default(20) %}
 
   <div class="strat-list">
-    {% set all_strategies = ['WAIT', 'RECONCILE', 'REQUEST_PAYMENT', 'OBTAIN_PROMISE', 'RESOLVE_DISPUTE', 'ESCALATE', 'HUMAN_HANDOFF'] %}
-  {% for strat in all_strategies %}
+    {% for strat in strategies %}
       {% set agent_count = strategy_distribution.agent.get(strat, 0) %}
       {% set baseline_count = strategy_distribution.baseline.get(strat, 0) %}
       {% set agent_pct = (agent_count / total_evaluated * 100) | round(1) if total_evaluated > 0 else 0 %}

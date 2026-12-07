@@ -1766,6 +1766,9 @@ def results_page(
             "portfolio": data["portfolio"],
             "comparative_metrics": data["comparative_metrics"],
             "strategy_distribution": data["strategy_distribution"],
+            # The bars list every move the strategist can choose, in enum order, so a ninth
+            # strategy appears here without anyone remembering to edit the template.
+            "strategies": [strategy.value for strategy in Strategy],
             "adjudication_matrix": matrix,
             "operator_key": operator_key,
             # is_operator, live_budget_applies, cap_usd, remaining_usd, daily_cap_usd,

@@ -7,6 +7,7 @@ from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from app import server
+from app.envelope import Strategy
 from app.server import DEMO_DONE_COOKIE, app
 
 
@@ -180,6 +181,12 @@ class TestResultsPageHonesty(unittest.TestCase):
                 text = BeautifulSoup(self.client.get("/results").text, "html.parser").get_text(" ", strip=True)
             self.assertIn(expected, text)
             self.assertNotIn("Agent (offline stand-in)", text)
+
+    def test_the_strategy_bars_list_every_strategy_the_enum_defines(self):
+        soup = BeautifulSoup(self.client.get("/results").text, "html.parser")
+        listed = [plate["data-strategy"] for plate in soup.select(".strat-list [data-strategy]")]
+        self.assertEqual(listed, [strategy.value for strategy in Strategy])
+        self.assertIn(Strategy.NEGOTIATE_PARTIAL.value, listed)
 
 
 if __name__ == "__main__":
