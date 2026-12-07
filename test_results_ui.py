@@ -1,9 +1,12 @@
 import os
 import unittest
+from copy import deepcopy
 from unittest.mock import patch
 
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
+from app import server
 from app.server import DEMO_DONE_COOKIE, app
 
 
@@ -144,6 +147,39 @@ class TestResultsUIAndAPI(unittest.TestCase):
             self.assertNotIn("Live LLM (Gemini)", page.text)
             # A non-default seed is still a full experiment on demand, so it still needs a key.
             self.assertEqual(self.client.get("/api/results?live_llm=true&seed=7").status_code, 401)
+
+
+class TestResultsPageHonesty(unittest.TestCase):
+    """What the page calls the agent, and what it lists, comes from the run, not from the template."""
+
+    def setUp(self):
+        self.client = TestClient(app, cookies={DEMO_DONE_COOKIE: "1"})
+
+    def test_the_offline_page_never_calls_the_stand_in_an_ai(self):
+        text = BeautifulSoup(self.client.get("/results").text, "html.parser").get_text(" ", strip=True)
+        self.assertIn("Offline stand-in, not a model", text)
+        self.assertIn("Agent (offline stand-in)", text)
+        self.assertNotIn("AI agent", text)
+        self.assertNotIn("AI recovery strategist", text)
+
+    def test_every_agent_series_carries_the_same_label_as_the_run_plate(self):
+        soup = BeautifulSoup(self.client.get("/results").text, "html.parser")
+        legend = soup.select_one(".legend").get_text(" ", strip=True)
+        self.assertIn("Agent (offline stand-in)", legend)
+        head = soup.select_one(".matrix-table thead").get_text(" ", strip=True)
+        self.assertIn("Agent (offline stand-in)", head)
+        for meter in soup.select("meter.bar--agent"):
+            self.assertTrue(meter["aria-label"].startswith("Agent (offline stand-in) "), meter["aria-label"])
+
+    def test_a_live_run_is_labelled_live_and_a_mixed_one_says_so(self):
+        for mode, expected in (("live", "Agent (live)"), ("mixed", "Agent (live and offline)")):
+            data = deepcopy(server.get_results_data(seed=42))
+            data["live_mode"] = mode
+            data["provenance_summary"] = {"live": 5, "offline": 3, "offline_reasons": {}}
+            with patch.object(server, "get_results_data", return_value=data):
+                text = BeautifulSoup(self.client.get("/results").text, "html.parser").get_text(" ", strip=True)
+            self.assertIn(expected, text)
+            self.assertNotIn("Agent (offline stand-in)", text)
 
 
 if __name__ == "__main__":

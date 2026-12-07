@@ -1693,17 +1693,22 @@ def _results_run_view(data: dict[str, Any], *, live_requested: bool) -> dict[str
     mode = data["live_mode"]
     if mode == "live":
         label = "Live Gemini decisions"
+        agent_label = "Agent (live)"
     elif mode == "mixed":
         label = f"Mixed run: {live} live, {offline} offline"
+        agent_label = "Agent (live and offline)"
     else:
         label = "Offline stand-in, not a model"
+        agent_label = "Agent (offline stand-in)"
     notes: list[dict[str, Any]] = []
     if live_requested and mode != "live":
         # A fixed rule deciding an account is not a reason the model was missed.
         for reason, count in summary["offline_reasons"].items():
             if reason != POLICY_RULE:
                 notes.append({"count": count, "text": demo.OFFLINE_REASONS.get(reason, reason)})
-    return {"mode": mode, "label": label, "notes": notes}
+    # `agent_label` names the agent series wherever the page draws one, from the same mode as
+    # `label`, so a stand-in run can never wear a model's name in a legend or a column head.
+    return {"mode": mode, "label": label, "agent_label": agent_label, "notes": notes}
 
 
 @app.get("/results", response_class=HTMLResponse)

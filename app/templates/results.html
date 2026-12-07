@@ -491,7 +491,7 @@
   <div class="split">
     <div>
       <h1>Evaluation benchmark &amp; counterfactual analysis</h1>
-      <p>Head-to-head empirical evaluation of AI recovery strategist vs static calendar baseline policy across 70 invoices &amp; 20 debtors.</p>
+      <p>Head-to-head empirical evaluation of {{ run.agent_label }} vs static calendar baseline policy across 70 invoices &amp; 20 debtors.</p>
     </div>
     <div class="results-header__meta">
       <span class="chip">RNG seed: <strong>{{ seed }}</strong></span>
@@ -629,20 +629,20 @@
 <section class="panel block" aria-labelledby="strat-dist-heading">
   <div class="split block-head">
     <div>
-      <h2 id="strat-dist-heading" class="block-title">Visual strategy distribution: AI agent vs calendar baseline</h2>
+      <h2 id="strat-dist-heading" class="block-title">Visual strategy distribution: {{ run.agent_label }} vs calendar baseline</h2>
       <p class="section-note">Action breakdown demonstrating dynamic multi-door routing vs single-track calendar escalation</p>
     </div>
     <div class="legend">
-      <span class="legend__item"><span class="legend__swatch legend__swatch--agent"></span>AI agent</span>
+      <span class="legend__item"><span class="legend__swatch legend__swatch--agent"></span>{{ run.agent_label }}</span>
       <span class="legend__item"><span class="legend__swatch legend__swatch--baseline"></span>Calendar baseline</span>
     </div>
   </div>
 
-  {% set all_strategies = ['WAIT', 'RECONCILE', 'REQUEST_PAYMENT', 'OBTAIN_PROMISE', 'RESOLVE_DISPUTE', 'ESCALATE', 'HUMAN_HANDOFF'] %}
   {% set total_evaluated = comparative_metrics.total_evaluated_debtors | default(20) %}
 
   <div class="strat-list">
-    {% for strat in all_strategies %}
+    {% set all_strategies = ['WAIT', 'RECONCILE', 'REQUEST_PAYMENT', 'OBTAIN_PROMISE', 'RESOLVE_DISPUTE', 'ESCALATE', 'HUMAN_HANDOFF'] %}
+  {% for strat in all_strategies %}
       {% set agent_count = strategy_distribution.agent.get(strat, 0) %}
       {% set baseline_count = strategy_distribution.baseline.get(strat, 0) %}
       {% set agent_pct = (agent_count / total_evaluated * 100) | round(1) if total_evaluated > 0 else 0 %}
@@ -655,7 +655,7 @@
           <!-- Agent bar -->
           <div class="bar-row">
             <span class="bar-label">Agent</span>
-            <meter class="bar bar--agent" min="0" max="100" value="{{ agent_pct }}" aria-label="AI Agent {{ label('strategy', strat) }}: {{ agent_count }} of {{ total_evaluated }} accounts ({{ agent_pct }}%)"></meter>
+            <meter class="bar bar--agent" min="0" max="100" value="{{ agent_pct }}" aria-label="{{ run.agent_label }} {{ label('strategy', strat) }}: {{ agent_count }} of {{ total_evaluated }} accounts ({{ agent_pct }}%)"></meter>
             <span class="bar-val">{{ agent_count }} <small>({{ agent_pct }}%)</small></span>
           </div>
 
@@ -690,7 +690,7 @@
         <tr>
           <th scope="col" class="col-debtor">Debtor &amp; hard-case archetype</th>
           <th scope="col" class="col-baseline">Baseline policy action</th>
-          <th scope="col" class="col-agent">AI agent decision</th>
+          <th scope="col" class="col-agent">{{ run.agent_label }} decision</th>
           <th scope="col" class="col-verdict">Adjudication verdict</th>
           <th scope="col" class="col-action">Drill-down</th>
         </tr>
