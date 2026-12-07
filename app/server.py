@@ -761,6 +761,15 @@ def index(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "index.html", context)
 
 
+def _razorpay_mode(key_id: str) -> str | None:
+    """"test" or "live" from the key's prefix, or None when it is neither, so the page names
+    no mode it cannot back."""
+    for mode in ("test", "live"):
+        if key_id.startswith(f"rzp_{mode}_"):
+            return mode
+    return None
+
+
 @app.get("/r/{token}", response_class=HTMLResponse)
 def resolution_page(request: Request, token: str) -> HTMLResponse:
     invoice = _lookup_invoice(token)
@@ -792,7 +801,8 @@ def resolution_page(request: Request, token: str) -> HTMLResponse:
             "razorpay_key_id": config.RAZORPAY_KEY_ID,
             # The header strip states these, so they are read, not written into the template.
             "ledger_seed": (demo.ledger_summary() or {}).get("seed"),
-            "razorpay_test_mode": config.RAZORPAY_KEY_ID.startswith("rzp_test_"),
+            # Named only for the two key prefixes Razorpay issues; any other key says nothing.
+            "razorpay_mode": _razorpay_mode(config.RAZORPAY_KEY_ID),
             "writes_off": writes_off,
             # The form constrains what the validators already enforce, and the window is
             # computed here rather than in the browser: the validator compares against this

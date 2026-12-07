@@ -14,7 +14,7 @@
 <header class="site-nav" role="banner">
   <div class="site-nav__inner">
     {{ brand_link() }}
-    <p class="strip-note">Synthetic invoice, seed {{ ledger_seed }}. Razorpay {{ 'test' if razorpay_test_mode else 'live' }} mode.</p>
+    <p class="strip-note">Synthetic invoice, seed {{ ledger_seed }}.{% if razorpay_mode %} Razorpay {{ razorpay_mode }} mode.{% endif %}</p>
     <a href="/app" class="strip-link">Back to the app</a>
   </div>
 </header>

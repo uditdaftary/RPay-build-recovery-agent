@@ -152,11 +152,23 @@ def test_the_page_keeps_a_strip_that_names_the_invoice_as_synthetic_and_leads_ba
     assert "Synthetic invoice, seed 42. Razorpay test mode." in strip.get_text(" ", strip=True)
 
 
-def test_the_strip_does_not_claim_test_mode_for_a_live_key(client, monkeypatch):
-    monkeypatch.setattr(server.config, "RAZORPAY_KEY_ID", "rzp_live_placeholder")
-    strip = _page(client, demo_tokens()[0]).find("header", attrs={"role": "banner"})
-    text = strip.get_text(" ", strip=True)
-    assert "Razorpay live mode." in text and "test mode" not in text
+@pytest.mark.parametrize(
+    ("key_id", "sentence"),
+    [
+        ("rzp_test_abc123", "Razorpay test mode."),
+        ("rzp_live_abc123", "Razorpay live mode."),
+        ("some_other_key", None),
+        ("", None),
+    ],
+)
+def test_the_strip_names_the_razorpay_mode_only_for_a_key_that_says_it(client, monkeypatch, key_id, sentence):
+    monkeypatch.setattr(server.config, "RAZORPAY_KEY_ID", key_id)
+    text = _page(client, demo_tokens()[0]).find("header", attrs={"role": "banner"}).get_text(" ", strip=True)
+    assert "Synthetic invoice, seed 42." in text
+    if sentence:
+        assert sentence in text
+    else:
+        assert "Razorpay" not in text and "mode" not in text
 
 
 def test_the_footer_says_nothing_is_recorded_only_when_writes_are_off(client, monkeypatch):
