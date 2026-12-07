@@ -6,13 +6,15 @@ render the page and then press the same door on the API, so the two cannot drift
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from datetime import timedelta
 
 import pytest
 from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
-from app import server
+from app import razorpay_gateway, sandbox, server
 from app.config import business_today
 from app.server import app, demo_tokens
 
@@ -178,3 +180,170 @@ def test_overdue_age_is_never_amber_or_red(days, tier):
     assert set(classes) - {"plate"} == ({tier} if tier else set())
     assert not {c for c in classes if "route" in c or "signal" in c}
     assert f"{days} days overdue" in str(html)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+@pytest.mark.parametrize("path", ["/r/{token}", "/results", "/demo", "/operator"])
+def test_every_inline_script_parses(client, tmp_path, path):
+    """One raw newline inside a string literal kills the whole script, and the page still
+    renders and every markup assertion still passes. The suite runs no JavaScript, so parse it."""
+    client.cookies.set(server.DEMO_DONE_COOKIE, "1")
+    html = client.get(path.format(token=demo_tokens()[0])).text
+    scripts = [
+        script.string
+        for script in BeautifulSoup(html, "html.parser").find_all("script")
+        if not script.get("src") and script.string
+    ]
+    assert scripts, f"{path} has no inline script"
+    for number, source in enumerate(scripts):
+        target = tmp_path / f"inline_{number}.js"
+        target.write_text(source, encoding="utf-8")
+        check = subprocess.run(["node", "--check", str(target)], capture_output=True, text=True)
+        assert check.returncode == 0, f"{path} script {number}: {check.stderr}"
+
+
+# --------------------------------------------------- doors after a write, in place and on reload
+
+SCRIPT_ONLY = {"disabled", "min", "max", "value"}
+
+
+def _chaseable_tokens() -> list[str]:
+    return [t for t, inv in server._SHARED_INVOICES.items() if inv["status"] == "OVERDUE"]
+
+
+def _redrawn_away(soup: BeautifulSoup) -> str:
+    """The page with everything the in-place redraw replaces taken out.
+
+    The redraw copies every [data-sync] region, each door's class and each control's
+    disabled, min, max and date value. Whatever is left is what a promise or an objection
+    must leave unchanged, so two renders that differ here would differ after a redraw too.
+    """
+    soup = BeautifulSoup(str(soup), "html.parser")
+    for region in soup.select("[data-sync]"):
+        region.clear()
+        region.attrs = {"data-sync": region["data-sync"]}
+    for door in soup.select("[data-door]"):
+        door["class"] = ["panel", "door"]
+    for control in soup.select("[data-door] button, [data-door] input, [data-door] textarea"):
+        for name in SCRIPT_ONLY:
+            control.attrs.pop(name, None)
+    return str(soup)
+
+
+def _write(client: TestClient, token: str, kind: str) -> None:
+    if kind == "promise":
+        due = (business_today() + timedelta(days=10)).isoformat()
+        response = client.post("/api/promise", json={"token": token, "promised_date": due})
+    else:
+        reason = "Short delivered against the PO, 40 units billed and 32 received."
+        response = client.post("/api/dispute", json={"token": token, "reason": reason})
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize("kind", ["promise", "dispute"])
+def test_a_write_changes_only_what_the_page_redraws_in_place(client, kind):
+    token = _chaseable_tokens()[0]
+    before = _page(client, token)
+    _write(client, token, kind)
+    after = _page(client, token)
+    assert str(before) != str(after), "the write changed nothing on the page"
+    assert _redrawn_away(before) == _redrawn_away(after)
+
+
+def test_a_promise_shows_the_saved_date_in_the_promise_panel_on_reload(client):
+    token = _chaseable_tokens()[0]
+    _write(client, token, "promise")
+    due = business_today() + timedelta(days=10)
+    soup = _page(client, token)
+    promise = _door(soup, "promise")
+    assert not promise["disabled"] and not promise["closed"]
+    assert f"Your date is on record: {due.day} {due:%b %Y}" in promise["text"]
+    field = soup.find(id="promised-date")
+    assert field["value"] == due.isoformat()
+    # A running date can only be brought forward, so the form stops at it.
+    assert field["max"] == due.isoformat()
+    current = soup.select_one(".timeline [aria-current=step]")
+    assert "Date agreed" in current.get_text()
+
+
+def test_a_date_that_has_passed_is_not_shown_as_running(client, monkeypatch):
+    yesterday = (business_today() - timedelta(days=1)).isoformat()
+    token = _serve_invoice(monkeypatch, status="PROMISED", promised_date=yesterday)
+    soup = _page(client, token)
+    promise = _door(soup, "promise")
+    assert "has passed" in promise["text"] and "on record" not in promise["text"]
+    field = soup.find(id="promised-date")
+    assert not field.has_attr("value")
+    assert field["max"] > business_today().isoformat()
+
+
+def test_an_objection_shuts_pay_and_promise_on_reload_and_empties_the_form(client):
+    token = _chaseable_tokens()[0]
+    _write(client, token, "dispute")
+    soup = _page(client, token)
+    pay, promise, dispute = (_door(soup, name) for name in ("pay", "promise", "dispute"))
+    assert pay["disabled"] and pay["closed"] and "objection is open" in pay["reason"]
+    assert promise["disabled"] and promise["closed"] and "objection is open" in promise["reason"]
+    assert not dispute["disabled"] and "already on record" in dispute["text"]
+    assert soup.find(id="promised-date").has_attr("disabled")
+    assert soup.find(id="dispute-reason").get_text() == ""
+    assert "Disputed" in soup.select_one(".timeline [aria-current=step]").get_text()
+
+
+def test_the_page_redraws_itself_by_asking_the_server_and_that_is_not_a_view(client):
+    token = _chaseable_tokens()[0]
+    client.get(f"/r/{token}")  # issues the visitor's cookie, and is the one view counted below
+    scope = sandbox.Visitor(server.verified_visitor_id(client.cookies.get(server.VISITOR_COOKIE)))
+
+    def views() -> int:
+        return sum(1 for e in sandbox.read_events(scope) if e.get("event") == "resolution_page.viewed")
+
+    assert views() == 1
+    refresh = client.get(f"/r/{token}", headers={"X-Page-Refresh": "1"})
+    assert refresh.status_code == 200 and "door-pay" in refresh.text
+    assert views() == 1
+    client.get(f"/r/{token}")
+    assert views() == 2
+    # The script sends exactly that header and redraws from what comes back.
+    script = client.get(f"/r/{token}").text
+    assert '"X-Page-Refresh": "1"' in script and "syncFromServer" in script
+
+
+# ----------------------------------------------------------------- the pay door's failure line
+
+
+@pytest.mark.parametrize(
+    ("failure", "status"),
+    [
+        (razorpay_gateway.razorpay.errors.BadRequestError("Authentication failed"), 400),
+        (ValueError("amount_paise must be >= 100"), 400),
+        (ConnectionError("gateway down"), 502),
+    ],
+)
+def test_a_gateway_failure_is_flagged_so_the_page_can_say_one_plain_line(client, monkeypatch, failure, status):
+    def fail(**_: object) -> dict:
+        raise failure
+
+    monkeypatch.setattr(razorpay_gateway, "create_order", fail)
+    response = client.post("/api/create-order", json={"token": _chaseable_tokens()[0]})
+    assert response.status_code == status
+    body = response.json()
+    assert body["payment_unavailable"] is True
+    # Kept for the browser console; the page never prints it.
+    assert body["error"]
+
+
+def test_a_refusal_that_is_the_debtors_state_is_not_called_a_payment_fault(client):
+    response = client.post("/api/create-order", json={"token": DISPUTED_TOKEN})
+    assert response.status_code == 400 and "payment_unavailable" not in response.json()
+
+
+def test_the_pay_door_shows_one_plain_line_and_frees_the_button_after_it(client):
+    script = client.get(f"/r/{demo_tokens()[0]}").text
+    line = 'show("pay-status", "Payment could not start. Try again in a minute.", false);'
+    assert line in script
+    assert "console.error(" in script.split("err.paymentUnavailable")[1].split(line)[0]
+    # The button comes back after the line is on screen, never before.
+    after_line = script.split(line)[1]
+    assert after_line.index("button.disabled = false") < after_line.index("});")
+    assert "razorpay rejected" not in script

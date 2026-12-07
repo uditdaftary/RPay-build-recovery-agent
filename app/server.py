@@ -783,9 +783,18 @@ def resolution_page(request: Request, token: str) -> HTMLResponse:
     if invoice is None:
         return HTMLResponse("<h1>This link is not valid.</h1>", status_code=404)
 
-    audit.record("resolution_page.viewed", invoice_id=invoice["invoice_id"], token=token)
+    # The page re-fetches itself after a promise or an objection to redraw the doors in place.
+    # That is the page refreshing, not a debtor viewing it, so it is not logged as a view.
+    if request.headers.get("x-page-refresh") != "1":
+        audit.record("resolution_page.viewed", invoice_id=invoice["invoice_id"], token=token)
     balance_paise = _balance_paise(invoice)
     writes_off = _doors_refuse_visitor(request)
+    today = business_today()
+    recorded = invoice.get("promised_date")
+    promised_on = date.fromisoformat(recorded) if recorded else None
+    # A date still ahead can only be brought forward (see `record_promise`), so the form's
+    # latest day is that date, not the horizon.
+    promise_running = promised_on is not None and promised_on >= today
     return templates.TemplateResponse(
         request,
         "resolution.html",
@@ -805,8 +814,13 @@ def resolution_page(request: Request, token: str) -> HTMLResponse:
             # computed here rather than in the browser: the validator compares against this
             # machine's clock, so a debtor in another timezone was offered a first or last
             # day the server then refused.
-            "promise_min": business_today().isoformat(),
-            "promise_max": (business_today() + timedelta(days=MAX_PROMISE_HORIZON_DAYS)).isoformat(),
+            "promise_min": today.isoformat(),
+            "promise_max": (
+                promised_on if promise_running else today + timedelta(days=MAX_PROMISE_HORIZON_DAYS)
+            ).isoformat(),
+            "promised_date": recorded,
+            "promised_date_display": f"{promised_on.day} {promised_on:%b %Y}" if promised_on else None,
+            "promise_running": promise_running,
             "dispute_reason_max": DISPUTE_REASON_MAX,
         },
     )
@@ -858,15 +872,24 @@ def create_order(body: CreateOrderRequest) -> JSONResponse:
             receipt=invoice["invoice_id"],
             notes={"invoice_id": invoice["invoice_id"], "debtor": invoice["debtor"]},
         )
+    # `payment_unavailable` marks a failure that is the gateway's, not the debtor's. The page
+    # shows one plain line for it and keeps `error` for the browser console, so a gateway's own
+    # wording never reaches the debtor's screen.
     except ValueError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse({"error": str(exc), "payment_unavailable": True}, status_code=400)
     except razorpay.errors.BadRequestError as exc:
         _record_for_operator("order.rejected", invoice_id=invoice["invoice_id"], error=str(exc))
-        return JSONResponse({"error": f"razorpay rejected the order: {exc}"}, status_code=400)
+        return JSONResponse(
+            {"error": f"razorpay rejected the order: {exc}", "payment_unavailable": True},
+            status_code=400,
+        )
     except Exception as exc:
         # Fail loud: an unlogged gateway error here looks like a silent UI hang.
         _record_for_operator("order.failed", invoice_id=invoice["invoice_id"], error=repr(exc))
-        return JSONResponse({"error": "could not reach the payment gateway"}, status_code=502)
+        return JSONResponse(
+            {"error": "could not reach the payment gateway", "payment_unavailable": True},
+            status_code=502,
+        )
 
     scope = sandbox.current()
     if scope is not None:
