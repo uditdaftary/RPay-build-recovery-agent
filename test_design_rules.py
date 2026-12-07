@@ -87,6 +87,56 @@ class TestDesignRules(unittest.TestCase):
         components = re.sub(r"/\*.*?\*/", "", read(APP / "static" / "css" / "components.css"), flags=re.S)
         self.assertRegex(components, r"\.toast\.info\s*\{[^}]*border-color:\s*var\(--brass\)")
 
+    def test_amber_stays_with_the_decision_taken_the_position_and_the_primary_action(self):
+        """The design direction: amber is the lit route, so it marks the decision the agent took, where the
+        visitor is, and the one primary action. Provenance, a deferral to a human, a chart
+        series and a row marker are none of those, so none of them may be amber."""
+        # A live run's provenance is a neutral plate, on both pages that show it.
+        for page in ("results.html", "_demo_result.html"):
+            self.assertNotIn("plate-route", read(APP / "templates" / page), page)
+
+        def rule(path: str, selector: str) -> str:
+            css = re.sub(r"/\*.*?\*/", "", read(APP / "static" / "css" / path), flags=re.S)
+            found = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css)
+            self.assertIsNotNone(found, f"{path} has no rule for {selector}")
+            return found.group(1)
+
+        borrowed = {
+            "app.css": [
+                '.live-status[data-state="on"] .live-status__lamp',
+                ".timeline-marker.is-review",
+                ".table tr.is-demo-debtor td:first-child",
+            ],
+            "results.css": [
+                ".legend__swatch--agent",
+                ".legend__swatch--baseline",
+                ".bar--agent::-webkit-meter-optimum-value",
+                ".bar--agent::-moz-meter-bar",
+                ".bar--baseline::-webkit-meter-optimum-value",
+                ".bar--baseline::-moz-meter-bar",
+            ],
+        }
+        for path, selectors in borrowed.items():
+            for selector in selectors:
+                body = rule(path, selector)
+                self.assertNotIn("--route", body, f"{selector} is amber")
+                self.assertNotIn("--signal", body, f"{selector} is red")
+
+        # The agent series has to read apart from the calendar's in the legend and in the bars.
+        def fill(path: str, selector: str) -> str:
+            return re.search(r"background:\s*([^;]+);", rule(path, selector)).group(1)
+
+        self.assertNotEqual(
+            fill("results.css", ".legend__swatch--agent"), fill("results.css", ".legend__swatch--baseline")
+        )
+        for engine in ("::-webkit-meter-optimum-value", "::-moz-meter-bar"):
+            self.assertEqual(
+                fill("results.css", ".bar--agent" + engine), fill("results.css", ".legend__swatch--agent")
+            )
+            self.assertEqual(
+                fill("results.css", ".bar--baseline" + engine), fill("results.css", ".legend__swatch--baseline")
+            )
+
     def test_no_green_in_the_palette(self):
         """Green is not one of the seven hues. The panel itself is a green-tinted neutral
         (low saturation); a success state must not reintroduce a saturated green."""

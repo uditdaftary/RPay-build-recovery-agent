@@ -176,12 +176,14 @@
   border-radius: var(--radius-sm);
 }
 
+/* The agent is the brightest line on the panel and the calendar the control edge grey: 3:1
+   apart, no hue. Amber is the decision taken, and a chart series is not one. */
 .legend__swatch--agent {
-  background: var(--route);
+  background: var(--text-strong);
 }
 
 .legend__swatch--baseline {
-  background: var(--text-muted);
+  background: var(--edge);
 }
 
 .strat-list {
@@ -243,22 +245,22 @@
 }
 
 .bar--agent::-webkit-meter-optimum-value {
-  background: var(--route);
+  background: var(--text-strong);
   border-radius: var(--radius-sm);
 }
 
 .bar--baseline::-webkit-meter-optimum-value {
-  background: var(--text-muted);
+  background: var(--edge);
   border-radius: var(--radius-sm);
 }
 
 .bar--agent::-moz-meter-bar {
-  background: var(--route);
+  background: var(--text-strong);
   border-radius: var(--radius-sm);
 }
 
 .bar--baseline::-moz-meter-bar {
-  background: var(--text-muted);
+  background: var(--edge);
   border-radius: var(--radius-sm);
 }
 

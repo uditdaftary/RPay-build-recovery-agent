@@ -14,7 +14,7 @@
 {% macro provenance(p, lead) %}
 <p class="provenance" data-kind="{{ p.kind }}">
   <span class="provenance__lead">{{ lead }}</span>
-  <span class="plate {{ {'live': 'plate-route', 'offline': 'plate-quiet', 'failed': 'plate-lock'}[p.kind] }}">{{ p.label }}</span>
+  <span class="plate {{ {'live': 'plate-emphatic', 'offline': 'plate-quiet', 'failed': 'plate-lock'}[p.kind] }}">{{ p.label }}</span>
 </p>
 {% endmacro %}
 
